@@ -11,6 +11,7 @@ import { TrackingPage } from "./pages/TrackingPage";
 import { CircuitsPage } from "./pages/CircuitsPage";
 import { CircuitFormPage } from "./pages/CircuitFormPage";
 import { CircuitDetailPage } from "./pages/CircuitDetailPage";
+import { CustomerDetailPage } from "./pages/CustomerDetailPage";
 export default function App() {
   return (
     <HashRouter>
@@ -29,6 +30,7 @@ export default function App() {
             <Route path="/circuits/new" element={<CircuitFormPage />} />
             <Route path="/circuits/:id" element={<CircuitDetailPage />} />
             <Route path="/circuits/:id/edit" element={<CircuitFormPage />} />
+            <Route path="/customers/:id" element={<CustomerDetailPage />} />
           </Routes>
         </AppShell>
       </AppProvider>
