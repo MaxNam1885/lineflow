@@ -1,0 +1,37 @@
+import { HashRouter, Route, Routes } from "react-router-dom";
+import { AppProvider } from "./context/AppContext";
+import { AppShell } from "./components/AppShell";
+import { DashboardPage } from "./pages/DashboardPage";
+import { QuotesPage } from "./pages/QuotesPage";
+import { QuoteFormPage } from "./pages/QuoteFormPage";
+import { QuoteDetailPage } from "./pages/QuoteDetailPage";
+import { ProfitSimulatorPage } from "./pages/ProfitSimulatorPage";
+import { DataManagementPage } from "./pages/DataManagementPage";
+import { TrackingPage } from "./pages/TrackingPage";
+import { CircuitsPage } from "./pages/CircuitsPage";
+import { CircuitFormPage } from "./pages/CircuitFormPage";
+import { CircuitDetailPage } from "./pages/CircuitDetailPage";
+export default function App() {
+  return (
+    <HashRouter>
+      <AppProvider>
+        <AppShell>
+          <Routes>
+            <Route path="/" element={<DashboardPage />} />
+            <Route path="/quotes" element={<QuotesPage />} />
+            <Route path="/quotes/new" element={<QuoteFormPage />} />
+            <Route path="/quotes/:id" element={<QuoteDetailPage />} />
+            <Route path="/quotes/:id/edit" element={<QuoteFormPage />} />
+            <Route path="/simulator" element={<ProfitSimulatorPage />} />
+            <Route path="/data" element={<DataManagementPage />} />
+            <Route path="/tracking" element={<TrackingPage />} />
+            <Route path="/circuits" element={<CircuitsPage />} />
+            <Route path="/circuits/new" element={<CircuitFormPage />} />
+            <Route path="/circuits/:id" element={<CircuitDetailPage />} />
+            <Route path="/circuits/:id/edit" element={<CircuitFormPage />} />
+          </Routes>
+        </AppShell>
+      </AppProvider>
+    </HashRouter>
+  );
+}

@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LineFlow | 중간고사 MVP 기획안</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Noto+Serif+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <style>
+    :root {
+      --color-cream:#f3eee2; --color-cream-strong:#faf7ee; --color-cream-soft:#e9e3d3;
+      --color-navy:#09223f; --color-navy-soft:#1f3a5c; --color-gray:#3f4346; --color-gray-muted:#5f666d;
+      --color-khaki:#5d6c58; --color-khaki-light:#a9b5a2; --color-blue:#2b6cb8; --color-blue-strong:#245c9e;
+      --color-blue-light:#9cc0e6; --color-yellow:#ecc95f; --color-danger:#a63d33;
+      --bg-canvas:var(--color-cream); --bg-surface:var(--color-cream-strong); --bg-subtle:var(--color-cream-soft); --bg-inverse:var(--color-navy);
+      --text-primary:var(--color-navy); --text-secondary:var(--color-gray); --text-muted:var(--color-gray-muted); --text-on-dark:var(--color-cream); --text-on-dark-muted:var(--color-khaki-light);
+      --accent-brand:var(--color-blue); --accent-on-dark:var(--color-yellow);
+      --border:rgba(9,34,63,.12); --border-on-dark:rgba(243,238,226,.24);
+      --font-editorial:"Nanum Myeongjo","Noto Serif KR",serif; --font-body:"Noto Serif KR",Georgia,serif; --font-sans:"Pretendard",system-ui,sans-serif;
+      --shadow:0 0 0 1px rgba(9,34,63,.10),0 8px 16px rgba(9,34,63,.08);
+    }
+    *{box-sizing:border-box} body{margin:0;background:#09223f;color:var(--text-primary);font-family:var(--font-body)}
+    .deck{width:100%;min-height:100vh;display:grid;place-items:center;padding:22px}
+    .slide{display:none;position:relative;width:min(1920px,calc(100vw - 44px));aspect-ratio:16/9;min-height:540px;overflow:hidden;padding:8.33% 12.5%;background:var(--bg-canvas);box-shadow:0 40px 100px -40px rgba(9,34,63,.72)}
+    .slide.active{display:block}.slide.navy{background:var(--bg-inverse);color:var(--text-on-dark)}
+    .slide:before,.slide:after{content:"";position:absolute;left:0;right:0;height:1px;background:var(--border)} .slide:before{top:9.25%}.slide:after{bottom:9.25%}.navy:before,.navy:after{background:var(--border-on-dark)}
+    .edge{position:absolute;font:600 clamp(8px,.85vw,16px)/1 var(--font-sans);letter-spacing:.22em;color:var(--text-muted)}.navy .edge{color:var(--text-on-dark-muted)}
+    .tl{left:3.3%;top:5.2%}.tr{right:3.3%;top:5.2%}.bl{left:3.3%;bottom:5.2%}.br{right:3.3%;bottom:5.2%}
+    .kicker{font:600 clamp(10px,1vw,18px)/1.3 var(--font-sans);letter-spacing:.22em;color:var(--text-muted);margin:0 0 4.1%}.navy .kicker{color:var(--text-on-dark-muted)}.kicker:before{content:"";display:inline-block;width:2.1em;height:1px;background:var(--accent-brand);vertical-align:middle;margin-right:1em}.navy .kicker:before{background:var(--accent-on-dark)}
+    h1,h2,h3,p{margin:0}.title{font:800 clamp(46px,6.7vw,128px)/1.1 var(--font-editorial);letter-spacing:-.035em;max-width:85%}.title .blue{color:var(--accent-brand)}.title .yellow{color:var(--accent-on-dark)}
+    .lead{margin-top:3%;font:400 clamp(17px,1.67vw,32px)/1.58 var(--font-body);max-width:74%;color:var(--text-secondary)}.navy .lead{color:var(--text-on-dark)}
+    .section-title{font:700 clamp(33px,3.35vw,64px)/1.2 var(--font-editorial);letter-spacing:-.025em;max-width:72%}.navy .section-title{color:var(--text-on-dark)}
+    .body-copy{font:400 clamp(15px,1.15vw,22px)/1.58 var(--font-body);color:var(--text-secondary)}.navy .body-copy{color:var(--text-on-dark)}
+    .caption{font:600 clamp(9px,.78vw,14px)/1.4 var(--font-sans);letter-spacing:.14em;color:var(--text-muted)}.navy .caption{color:var(--text-on-dark-muted)}
+    .grid{display:grid;gap:1.45vw;margin-top:3.2%}.grid-3{grid-template-columns:repeat(3,1fr)}.grid-2{grid-template-columns:repeat(2,1fr)}
+    .card{background:var(--bg-surface);padding:1.6vw 1.7vw;box-shadow:var(--shadow);min-height:14.5vw}.card .card-num{display:block;font:600 clamp(12px,1vw,18px)/1 var(--font-sans);color:var(--accent-brand);letter-spacing:.1em;margin-bottom:1.15vw}.card h3{font:700 clamp(18px,1.45vw,28px)/1.35 var(--font-editorial);margin-bottom:.7vw}.card p{font:400 clamp(12px,.95vw,18px)/1.55 var(--font-body);color:var(--text-secondary)}
+    .issue-list{display:grid;grid-template-columns:1.08fr 1fr;gap:4vw;align-items:end;margin-top:3.3%}.issue-list ul{list-style:none;padding:0;margin:0;border-top:1px solid var(--border)}.issue-list li{display:grid;grid-template-columns:2.4em 1fr;gap:1.2em;padding:1.25vw 0;border-bottom:1px solid var(--border);font:500 clamp(15px,1.13vw,22px)/1.45 var(--font-body)}.issue-list b{font:600 clamp(11px,.8vw,15px)/1 var(--font-sans);letter-spacing:.1em;color:var(--accent-brand);padding-top:.45em}.quote{font:700 clamp(25px,2.6vw,50px)/1.42 var(--font-editorial);letter-spacing:-.025em;color:var(--text-primary)}
+    .flow{display:grid;grid-template-columns:repeat(4,1fr);gap:1.1vw;margin-top:4.2%;position:relative}.flow.five{grid-template-columns:repeat(5,1fr)}.step{position:relative;min-height:16.5vw;padding:1.3vw 1.25vw;background:var(--bg-surface);box-shadow:var(--shadow)}.step:after{content:"→";position:absolute;right:-.93vw;top:43%;z-index:2;font:700 1.65vw/1 var(--font-sans);color:var(--accent-brand)}.step:last-child:after{display:none}.step-num{font:600 clamp(11px,.9vw,17px)/1 var(--font-sans);letter-spacing:.16em;color:var(--accent-brand)}.step h3{font:700 clamp(16px,1.22vw,23px)/1.35 var(--font-editorial);margin:1.5vw 0 .75vw}.step p{font:400 clamp(11px,.82vw,16px)/1.5 var(--font-body);color:var(--text-secondary)}
+    .panel{margin-top:3.4%;display:grid;grid-template-columns:1.35fr 1fr;gap:1.7vw}.panel-box{padding:1.6vw 1.7vw;background:var(--bg-surface);box-shadow:var(--shadow)}.panel-box.dark{background:var(--color-navy);color:var(--text-on-dark)}.panel-title{font:700 clamp(19px,1.55vw,30px)/1.35 var(--font-editorial);margin-bottom:1vw}.check-list{list-style:none;padding:0;margin:0}.check-list li{padding:.52vw 0;font:400 clamp(12px,.92vw,18px)/1.5 var(--font-body);border-bottom:1px solid var(--border)}.check-list li:before{content:"◆";font-size:.65em;color:var(--accent-brand);margin-right:.8em}.dark .check-list li{border-color:var(--border-on-dark)}.dark .check-list li:before{color:var(--accent-on-dark)}
+    .roadmap{margin-top:3.8%;display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--border);border:1px solid var(--border)}.phase{background:var(--bg-canvas);padding:1.35vw;min-height:16.8vw}.phase.current{background:var(--color-navy);color:var(--text-on-dark)}.phase .when{font:600 clamp(10px,.82vw,16px)/1 var(--font-sans);letter-spacing:.16em;color:var(--accent-brand);margin-bottom:1.4vw}.phase.current .when{color:var(--accent-on-dark)}.phase h3{font:700 clamp(16px,1.3vw,25px)/1.35 var(--font-editorial);margin-bottom:.8vw}.phase p{font:400 clamp(11px,.85vw,16px)/1.5 var(--font-body);color:var(--text-secondary)}.phase.current p{color:var(--text-on-dark)}
+    .stack{margin-top:3%;display:grid;grid-template-columns:repeat(4,1fr);gap:1vw}.stack-item{padding:1.25vw;border-top:2px solid var(--accent-brand);background:var(--bg-surface);min-height:10.5vw}.stack-item h3{font:700 clamp(15px,1.15vw,22px)/1.3 var(--font-editorial);margin-bottom:.6vw}.stack-item p{font:400 clamp(11px,.82vw,16px)/1.5 var(--font-body);color:var(--text-secondary)}
+    .slide-count{position:fixed;right:26px;bottom:20px;font:600 12px/1 var(--font-sans);letter-spacing:.14em;color:#f3eee2;z-index:3}.controls{position:fixed;left:26px;bottom:18px;display:flex;gap:8px;z-index:3}.controls button{width:36px;height:32px;border:1px solid rgba(243,238,226,.35);border-radius:2px;background:transparent;color:#f3eee2;font:600 16px/1 var(--font-sans);cursor:pointer}.controls button:hover{background:rgba(243,238,226,.12)}
+    @media (max-width:760px){.deck{padding:0}.slide{width:100vw;min-height:0;padding:9.5% 10%;box-shadow:none}.grid{gap:1vw}.card{min-height:0}.title{max-width:100%}.lead{max-width:92%}.controls{left:12px;bottom:12px}.slide-count{right:12px;bottom:22px}}
+    @media print{body{background:white}.deck{display:block;padding:0}.slide,.slide.active{display:block;width:1920px;height:1080px;min-height:1080px;margin:0;page-break-after:always;box-shadow:none}.controls,.slide-count{display:none}}
+  </style>
+</head>
+<body>
+  <main class="deck" aria-label="LineFlow 중간고사 MVP 기획안 슬라이드">
+    <section class="slide navy active" aria-label="1. 표지">
+      <span class="edge tl">KMU · AI BIGDATA MBA</span><span class="edge tr">MIDTERM · MVP PLAN</span><span class="edge bl">LINEFLOW</span><span class="edge br">01 / 09</span>
+      <p class="kicker">B2B TELECOM SALES OPERATIONS</p>
+      <h1 class="title">통신회선 영업의<br><span class="yellow">흐름을 연결하다.</span></h1>
+      <p class="lead">LineFlow는 신규 견적, 투자비 검토, 손익 분석, 고객 추적과 약정 만료 관리를 하나의 업무 흐름으로 묶는 B2B 통신회선 운영 플랫폼입니다.</p>
+    </section>
+
+    <section class="slide" aria-label="2. 개발 배경과 실무 문제">
+      <span class="edge tl">LINEFLOW · PROBLEM</span><span class="edge tr">B2B TELECOM</span><span class="edge bl">MIDTERM MVP</span><span class="edge br">02 / 09</span>
+      <p class="kicker">DEVELOPMENT BACKGROUND</p>
+      <h2 class="section-title">견적은 만들어지지만,<br>영업의 다음 흐름은 흩어집니다.</h2>
+      <div class="issue-list">
+        <ul>
+          <li><b>01</b><span>견적 조건과 기술팀 투자비가 다른 파일과 대화에 나뉘어, 손익 판단이 늦어집니다.</span></li>
+          <li><b>02</b><span>제안 후 고객 추적 일정이 개인 기억에 의존해 영업 기회를 놓칠 수 있습니다.</span></li>
+          <li><b>03</b><span>기존 회선의 약정 종료일이 분산되어 재약정 시점을 선제적으로 찾기 어렵습니다.</span></li>
+        </ul>
+        <p class="quote">“견적 금액”이 아니라<br>“수익성 있는 계약과<br>다음 행동”을 관리해야 합니다.</p>
+      </div>
+    </section>
+
+    <section class="slide navy" aria-label="3. 사용자와 해결 방법">
+      <span class="edge tl">LINEFLOW · USER</span><span class="edge tr">VALUE PROPOSITION</span><span class="edge bl">MIDTERM MVP</span><span class="edge br">03 / 09</span>
+      <p class="kicker">WHO IT SERVES</p>
+      <h2 class="section-title">영업·기술·관리자가<br>같은 계약의 흐름을 봅니다.</h2>
+      <div class="grid grid-3">
+        <article class="card"><span class="card-num">SALES</span><h3>통신회선 영업 담당자</h3><p>고객 요구를 견적으로 등록하고, 손익과 추적일을 근거로 다음 영업 행동을 관리합니다.</p></article>
+        <article class="card"><span class="card-num">ENGINEERING</span><h3>기술 검토 담당자</h3><p>투자비와 월 원가를 입력해 수주 전 기술 경제성을 같은 견적 안에서 공유합니다.</p></article>
+        <article class="card"><span class="card-num">MANAGER</span><h3>영업·운영 관리자</h3><p>진행 견적, 예상 이익, 추적 대상, 만료 임박 회선을 대시보드에서 빠르게 확인합니다.</p></article>
+      </div>
+    </section>
+
+    <section class="slide" aria-label="4. 신규 견적부터 영업 추적까지">
+      <span class="edge tl">LINEFLOW · FLOW A</span><span class="edge tr">QUOTE TO FOLLOW-UP</span><span class="edge bl">CORE PROCESS</span><span class="edge br">04 / 09</span>
+      <p class="kicker">NEW QUOTE OPERATIONS</p>
+      <h2 class="section-title">신규 견적에서 수주 판단과<br>고객 추적까지 한 번에 연결합니다.</h2>
+      <div class="flow five">
+        <article class="step"><span class="step-num">01</span><h3>신규 견적 등록</h3><p>고객사, 상품, 상·하위국 주소, 규격, 회선 수, 약정기간을 입력합니다.</p></article>
+        <article class="step"><span class="step-num">02</span><h3>투자비 검토</h3><p>기술팀이 초기 투자비와 월 원가를 견적 상세에 입력합니다.</p></article>
+        <article class="step"><span class="step-num">03</span><h3>손익 자동 계산</h3><p>총매출, 총원가, 예상 이익, 이익률을 약정기간 기준으로 계산합니다.</p></article>
+        <article class="step"><span class="step-num">04</span><h3>영업 상태 관리</h3><p>견적 작성부터 수주·실주까지 현재 진행 상태를 기록합니다.</p></article>
+        <article class="step"><span class="step-num">05</span><h3>다음 행동 추적</h3><p>고객 추적 예정일을 저장하고 대시보드에서 우선순위를 확인합니다.</p></article>
+      </div>
+    </section>
+
+    <section class="slide" aria-label="5. 회선 약정 만료와 재약정 관리">
+      <span class="edge tl">LINEFLOW · FLOW B</span><span class="edge tr">RENEWAL MANAGEMENT</span><span class="edge bl">CORE PROCESS</span><span class="edge br">05 / 09</span>
+      <p class="kicker">CIRCUIT RENEWAL OPERATIONS</p>
+      <h2 class="section-title">개별 회선을 놓치지 않고,<br>재약정 기회를 먼저 찾습니다.</h2>
+      <div class="flow">
+        <article class="step"><span class="step-num">01</span><h3>회선 등록</h3><p>고객사, 회선명, 상품 유형, 규격, 회선 수와 약정 종료일을 등록합니다.</p></article>
+        <article class="step"><span class="step-num">02</span><h3>만료 상태 판정</h3><p>종료일이 없으면 무약정, 90일 이내면 만료 임박, 지난 날짜면 만료됨으로 표시합니다.</p></article>
+        <article class="step"><span class="step-num">03</span><h3>우선순위 목록화</h3><p>만료됨·만료 임박·무약정 순으로 정렬해 관리가 필요한 회선을 확인합니다.</p></article>
+        <article class="step"><span class="step-num">04</span><h3>재약정 영업 연결</h3><p>대시보드 요약과 회선 목록을 기반으로 고객 접촉과 재약정 제안을 준비합니다.</p></article>
+      </div>
+    </section>
+
+    <section class="slide navy" aria-label="6. 핵심 기능과 사용자 시나리오">
+      <span class="edge tl">LINEFLOW · MVP FEATURES</span><span class="edge tr">USER SCENARIO</span><span class="edge bl">MIDTERM MVP</span><span class="edge br">06 / 09</span>
+      <p class="kicker">WHAT USERS DO</p>
+      <h2 class="section-title">입력, 판단, 추적을<br>각각의 화면에서 명확하게 만듭니다.</h2>
+      <div class="panel">
+        <article class="panel-box dark"><h3 class="panel-title">통합 대시보드</h3><ul class="check-list"><li>진행 중 견적 수와 예상 계약 총매출</li><li>예상 이익과 평균 이익률</li><li>오늘 또는 기한이 지난 고객 추적 건</li><li>만료 임박 및 무약정 회선 현황</li></ul></article>
+        <article class="panel-box"><h3 class="panel-title">사용자 시나리오</h3><p class="body-copy">영업 담당자는 고객의 신규 전용회선 요청을 견적으로 저장합니다. 기술 검토 후 투자비와 월 원가를 넣으면 손익이 즉시 계산되고, 제안일 다음 주의 추적일을 정합니다. 동시에 기존 고객 회선의 만료 임박 목록을 확인해 재약정 기회를 준비합니다.</p></article>
+      </div>
+    </section>
+
+    <section class="slide" aria-label="7. 중간고사 MVP 구현 범위">
+      <span class="edge tl">LINEFLOW · SCOPE</span><span class="edge tr">MIDTERM MVP</span><span class="edge bl">IMPLEMENTATION</span><span class="edge br">07 / 09</span>
+      <p class="kicker">MVP BOUNDARY</p>
+      <h2 class="section-title">하루 안에 시연 가능한<br>핵심 업무 흐름에 집중합니다.</h2>
+      <div class="grid grid-2">
+        <article class="card"><span class="card-num">IN SCOPE</span><h3>중간 MVP</h3><p>신규 견적 등록·수정, 투자비·월 원가·월 매출 입력, 손익 자동 계산, 상태·추적일 관리, 회선 등록·수정, 약정 상태 표시, 통합 대시보드, 브라우저 데이터 저장.</p></article>
+        <article class="card"><span class="card-num">OUT OF SCOPE</span><h3>다음 단계로 미루는 기능</h3><p>로그인과 권한, 실제 서버·DB, 외부 CRM 연동, PDF 견적서, 이메일 알림, 다중 사용자 협업, 복수 통화와 복잡한 할인·세금 처리.</p></article>
+      </div>
+    </section>
+
+    <section class="slide" aria-label="8. 기말 확장과 공개 계획">
+      <span class="edge tl">LINEFLOW · NEXT</span><span class="edge tr">FINAL PROJECT</span><span class="edge bl">ROADMAP</span><span class="edge br">08 / 09</span>
+      <p class="kicker">FROM MVP TO PUBLIC RELEASE</p>
+      <h2 class="section-title">중간 MVP의 업무 흐름을 검증한 뒤,<br>협업 가능한 서비스로 확장합니다.</h2>
+      <div class="roadmap">
+        <article class="phase current"><p class="when">NOW · MIDTERM</p><h3>핵심 흐름 시연</h3><p>견적부터 손익·추적, 회선부터 만료 관리까지 브라우저에서 완결합니다.</p></article>
+        <article class="phase"><p class="when">NEXT</p><h3>데이터 구조 고도화</h3><p>견적·회선 이력, 고객사별 현황, 검색·필터·정렬을 보강합니다.</p></article>
+        <article class="phase"><p class="when">FINAL</p><h3>협업 기능 확장</h3><p>서버·DB, 사용자 권한, 기술 검토 승인 흐름, 알림 기능을 연결합니다.</p></article>
+        <article class="phase"><p class="when">PUBLIC</p><h3>공개·검증</h3><p>배포 환경에서 실제 영업 시나리오로 사용성 피드백을 수집하고 개선합니다.</p></article>
+      </div>
+    </section>
+
+    <section class="slide navy" aria-label="9. 기술 스택과 검증 계획">
+      <span class="edge tl">LINEFLOW · DELIVERY</span><span class="edge tr">TECH & VALIDATION</span><span class="edge bl">MIDTERM MVP</span><span class="edge br">09 / 09</span>
+      <p class="kicker">BUILD FOR DEMONSTRATION</p>
+      <h2 class="section-title">작게 만들고, 실제 흐름으로 검증합니다.</h2>
+      <div class="stack">
+        <article class="stack-item"><h3>HTML · CSS · JavaScript</h3><p>의존성 없는 정적 웹앱으로 빠르게 구현하고 브라우저에서 즉시 실행합니다.</p></article>
+        <article class="stack-item"><h3>브라우저 저장소</h3><p>새로고침 후에도 견적과 회선 데이터가 남도록 브라우저 저장소를 사용합니다.</p></article>
+        <article class="stack-item"><h3>업무 흐름 검증</h3><p>견적 등록부터 추적, 회선 등록부터 약정 상태 표시까지 직접 시연합니다.</p></article>
+        <article class="stack-item"><h3>데이터 검증</h3><p>필수 입력, 손익 계산, 만료 임박·무약정 표시, 대시보드 집계 일치를 확인합니다.</p></article>
+      </div>
+      <p class="lead">LineFlow MVP는 통신회선 영업의 의사결정과 다음 행동을 더 빠르게 연결하는 출발점입니다.</p>
+    </section>
+  </main>
+  <div class="controls" aria-label="슬라이드 이동"><button id="prev" aria-label="이전 슬라이드">←</button><button id="next" aria-label="다음 슬라이드">→</button></div>
+  <div class="slide-count" id="slideCount" aria-live="polite">01 / 09</div>
+  <script>
+    (() => {
+      const slides = [...document.querySelectorAll('.slide')];
+      const count = document.getElementById('slideCount');
+      let current = 0;
+      function show(index) {
+        current = (index + slides.length) % slides.length;
+        slides.forEach((slide, i) => slide.classList.toggle('active', i === current));
+        count.textContent = `${String(current + 1).padStart(2, '0')} / ${String(slides.length).padStart(2, '0')}`;
+      }
+      document.getElementById('prev').addEventListener('click', () => show(current - 1));
+      document.getElementById('next').addEventListener('click', () => show(current + 1));
+      window.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowRight' || event.key === 'PageDown') show(current + 1);
+        if (event.key === 'ArrowLeft' || event.key === 'PageUp') show(current - 1);
+      });
+    })();
+  </script>
+</body>
+</html>
