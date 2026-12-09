@@ -6,7 +6,7 @@ import { won } from "../components/MoneyInput";
 import { Badge } from "../components/Badge";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ProfitSummary } from "../components/ProfitSummary";
-import { createCircuitFromWonQuote } from "../lib/workflows";
+import { createCircuitsFromWonQuote } from "../lib/workflows";
 import { changeQuoteStatus } from "../lib/quoteManagement";
 export function QuoteDetailPage() {
   const { id } = useParams();
@@ -34,16 +34,17 @@ export function QuoteDetailPage() {
                 onClick={() => {
                   if (
                     !window.confirm(
-                      "약정·개통 정보는 회선 화면에서 확인할 수 있습니다. 이 수주 견적을 기반으로 회선을 등록할까요?",
+                      `약정·개통 정보는 회선 화면에서 확인할 수 있습니다. 이 수주 견적을 기반으로 회선 ${quote.circuitCount}건을 등록할까요?`,
                     )
                   )
                     return;
-                  const circuit = createCircuitFromWonQuote(
+                  createCircuitsFromWonQuote(
                     quote,
-                    `L-${today.slice(0, 4)}-${String(data.circuits.length + 1).padStart(3, "0")}`,
+                    data.circuits.map((c) => c.circuitNumber),
                     today,
+                  ).forEach((circuit) =>
+                    dispatch({ type: "upsertCircuit", circuit }),
                   );
-                  dispatch({ type: "upsertCircuit", circuit });
                   navigate("/circuits");
                 }}
               >

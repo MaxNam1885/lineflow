@@ -54,3 +54,29 @@ export function createCircuitFromWonQuote(
     renewalStatus: "미착수",
   };
 }
+
+/** 수주 견적의 회선 수만큼 회선을 만든다. 번호는 같은 연도의 기존 최대 번호 다음부터 부여한다. */
+export function createCircuitsFromWonQuote(
+  quote: Quote,
+  existingCircuitNumbers: string[],
+  today: string,
+): Circuit[] {
+  const prefix = `L-${today.slice(0, 4)}-`;
+  const lastSequence = existingCircuitNumbers
+    .filter((number) => number.startsWith(prefix))
+    .map((number) => Number(number.slice(prefix.length)))
+    .filter((sequence) => Number.isInteger(sequence))
+    .reduce((max, sequence) => Math.max(max, sequence), 0);
+  const count = Math.max(1, Math.floor(quote.circuitCount || 1));
+
+  return Array.from({ length: count }, (_, index) => {
+    const circuit = createCircuitFromWonQuote(
+      quote,
+      `${prefix}${String(lastSequence + index + 1).padStart(3, "0")}`,
+      today,
+    );
+    return count > 1
+      ? { ...circuit, memo: `${circuit.memo} (${index + 1}/${count})` }
+      : circuit;
+  });
+}
