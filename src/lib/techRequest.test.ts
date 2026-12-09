@@ -3,8 +3,10 @@ import {
   applyTechReply,
   buildTechRequestMail,
   createTechRequest,
+  listTechRequests,
 } from "./techRequest";
 import { loadData } from "./storage";
+import { createSampleData } from "./sampleData";
 import type { Quote, TechRequest } from "../types";
 
 const quote: Quote = {
@@ -137,4 +139,66 @@ it("투자비 요청이 없는 예전 저장 데이터를 불러오면 빈 목�
     "2026-12-10",
   );
   expect(result.data.techRequests).toEqual([]);
+});
+
+describe("기술팀 요청 현황", () => {
+  const requests: TechRequest[] = [
+    { ...request, id: "a", quoteId: "q-1", dueDate: "2026-12-13" },
+    { ...request, id: "b", quoteId: "q-2", dueDate: "2026-12-09" },
+    {
+      ...request,
+      id: "c",
+      quoteId: "q-3",
+      status: "회신",
+      result: "가능",
+      repliedAt: "2026-12-11",
+    },
+    { ...request, id: "d", quoteId: "없는견적" },
+  ];
+  const quotes = [
+    quote,
+    { ...quote, id: "q-2", quoteNumber: "Q-2026-014" },
+    { ...quote, id: "q-3", quoteNumber: "Q-2026-015" },
+  ];
+  const customers = [
+    { id: "c-1", name: "가상넷솔루션", industry: "", memo: "", createdAt: "" },
+  ];
+
+  it("지연, 대기, 회신 순서로 정렬하고 견적이 없는 요청은 뺀다", () => {
+    const view = listTechRequests(requests, quotes, customers, "2026-12-10");
+    expect(view.rows.map((row) => [row.request.id, row.state])).toEqual([
+      ["b", "회신 지연"],
+      ["a", "회신 대기"],
+      ["c", "회신 완료"],
+    ]);
+    expect(view.rows[0].customerName).toBe("가상넷솔루션");
+    expect(view.rows[0].daysOverdue).toBe(1);
+    expect(view.counts).toEqual({ waiting: 1, overdue: 1, replied: 1 });
+  });
+
+  it("회신 희망일 당일은 지연이 아니다", () => {
+    const view = listTechRequests(
+      [{ ...request, dueDate: "2026-12-10" }],
+      quotes,
+      customers,
+      "2026-12-10",
+    );
+    expect(view.rows[0].state).toBe("회신 대기");
+  });
+
+  it("샘플 데이터에 대기, 지연, 회신 요청이 모두 들어 있다", () => {
+    const data = createSampleData("2026-12-10");
+    const view = listTechRequests(
+      data.techRequests ?? [],
+      data.quotes,
+      data.customers,
+      "2026-12-10",
+    );
+    expect(view.counts.waiting).toBeGreaterThan(0);
+    expect(view.counts.overdue).toBeGreaterThan(0);
+    expect(view.counts.replied).toBeGreaterThan(0);
+    // 기술검토 단계의 견적은 모두 요청이 있어야 한다.
+    for (const item of data.quotes.filter((q) => q.status === "기술검토"))
+      expect(view.rows.some((row) => row.quote.id === item.id)).toBe(true);
+  });
 });

@@ -12,6 +12,11 @@ const coreGroups = [
     items: [
       { to: "/quotes", label: "견적 관리", description: "견적·수익성·비교" },
       {
+        to: "/tech-requests",
+        label: "기술팀 요청 현황",
+        description: "투자비 요청·회신 대기",
+      },
+      {
         to: "/pipeline",
         label: "영업 파이프라인",
         description: "단계별 기회 현황",

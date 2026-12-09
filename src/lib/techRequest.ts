@@ -1,6 +1,6 @@
 /** 견적 요청을 기술팀에 넘겨 투자비를 받아 오는 흐름. */
-import type { Quote, TechReplyResult, TechRequest } from "../types";
-import { addDays } from "./date";
+import type { Customer, Quote, TechReplyResult, TechRequest } from "../types";
+import { addDays, getDaysRemaining } from "./date";
 
 const REPLY_DUE_DAYS = 3;
 
@@ -77,6 +77,62 @@ export function applyTechReply(
       result: reply.result,
       investmentCost: feasible ? reply.investmentCost : undefined,
       condition: reply.condition.trim(),
+    },
+  };
+}
+
+export type TechRequestState = "회신 지연" | "회신 대기" | "회신 완료";
+export interface TechRequestRow {
+  request: TechRequest;
+  quote: Quote;
+  customerName: string;
+  state: TechRequestState;
+  /** 회신 희망일을 넘긴 날 수. 지연이 아니면 0 */
+  daysOverdue: number;
+}
+
+const STATE_ORDER: TechRequestState[] = ["회신 지연", "회신 대기", "회신 완료"];
+
+/** 요청 현황: 지연 → 대기 → 회신 순서. 견적이 지워진 요청은 보여 주지 않는다. */
+export function listTechRequests(
+  requests: TechRequest[],
+  quotes: Quote[],
+  customers: Customer[],
+  today: string,
+) {
+  const rows: TechRequestRow[] = [];
+  for (const request of requests) {
+    const quote = quotes.find((item) => item.id === request.quoteId);
+    if (!quote) continue;
+    const overdue = request.status === "요청" && request.dueDate < today;
+    rows.push({
+      request,
+      quote,
+      customerName:
+        customers.find((item) => item.id === quote.customerId)?.name ??
+        "알 수 없음",
+      state:
+        request.status === "회신"
+          ? "회신 완료"
+          : overdue
+            ? "회신 지연"
+            : "회신 대기",
+      daysOverdue: overdue ? -getDaysRemaining(request.dueDate, today) : 0,
+    });
+  }
+  rows.sort(
+    (a, b) =>
+      STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state) ||
+      (a.state === "회신 완료"
+        ? (b.request.repliedAt ?? "").localeCompare(a.request.repliedAt ?? "")
+        : a.request.dueDate.localeCompare(b.request.dueDate)),
+  );
+  return {
+    rows,
+    counts: {
+      waiting: rows.filter((row) => row.state === "회신 대기").length,
+      overdue: rows.filter((row) => row.state === "회신 지연").length,
+      replied: rows.filter((row) => row.state === "회신 완료").length,
     },
   };
 }

@@ -1,4 +1,4 @@
-import type { AppData, Circuit, Customer, Quote } from "../types";
+import type { AppData, Circuit, Customer, Quote, TechRequest } from "../types";
 import { addDays } from "./date";
 
 export function createSampleData(today: string): AppData {
@@ -82,5 +82,44 @@ export function createSampleData(today: string): AppData {
     memo: "시연용 가상 회선입니다.",
     linkedQuoteId: index < 2 ? quotes[index].id : undefined,
   }));
-  return { customers, quotes, circuits, targetMargin: 30 };
+  // 기술팀 투자비 요청: 지연, 대기, 회신(가능·조건부가능·불가)을 하나씩 보여 준다.
+  const techRequest = (
+    quoteIndex: number,
+    requestedDaysAgo: number,
+    reply?: Pick<TechRequest, "result" | "condition"> & { daysAgo: number },
+  ): TechRequest => ({
+    id: `tech-${quoteIndex + 1}`,
+    quoteId: quotes[quoteIndex].id,
+    requestedAt: addDays(today, -requestedDaysAgo),
+    dueDate: addDays(today, 3 - requestedDaysAgo),
+    delivery: "메일 창",
+    status: reply ? "회신" : "요청",
+    ...(reply
+      ? {
+          repliedAt: addDays(today, -reply.daysAgo),
+          result: reply.result,
+          condition: reply.condition,
+          investmentCost:
+            reply.result === "불가"
+              ? undefined
+              : quotes[quoteIndex].investmentCost,
+        }
+      : {}),
+  });
+  const techRequests: TechRequest[] = [
+    techRequest(1, 5),
+    techRequest(8, 1),
+    techRequest(2, 14, { daysAgo: 11, result: "가능", condition: "" }),
+    techRequest(3, 20, {
+      daysAgo: 16,
+      result: "조건부가능",
+      condition: "하위국 구간 관로 신설 필요",
+    }),
+    techRequest(6, 25, {
+      daysAgo: 22,
+      result: "불가",
+      condition: "해당 구간 미구축",
+    }),
+  ];
+  return { customers, quotes, circuits, targetMargin: 30, techRequests };
 }
