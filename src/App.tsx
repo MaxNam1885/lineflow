@@ -16,6 +16,7 @@ import { PipelinePage } from "./pages/PipelinePage";
 import { QuoteAnalysisPage } from "./pages/QuoteAnalysisPage";
 import { SurveyPage } from "./pages/SurveyPage";
 import { SettlementPage } from "./pages/SettlementPage";
+import { RevenueSettlementPage } from "./pages/RevenueSettlementPage";
 export default function App() {
   return (
     <HashRouter>
@@ -38,6 +39,7 @@ export default function App() {
             <Route path="/circuits/:id" element={<CircuitDetailPage />} />
             <Route path="/circuits/:id/edit" element={<CircuitFormPage />} />
             <Route path="/settlements" element={<SettlementPage />} />
+            <Route path="/revenue" element={<RevenueSettlementPage />} />
             <Route path="/customers/:id" element={<CustomerDetailPage />} />
           </Routes>
         </AppShell>

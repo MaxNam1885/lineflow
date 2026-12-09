@@ -60,6 +60,11 @@ const coreGroups = [
         description: "견적 수익성 시뮬레이션",
       },
       {
+        to: "/revenue",
+        label: "매출 파일 자동정산",
+        description: "매출 파일 → 매출·임차비·마진",
+      },
+      {
         to: "/settlements",
         label: "정산 예정 관리",
         description: "월별 예상 매출·원가",
