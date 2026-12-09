@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LineFlow — 중간고사 MVP 발표</title>
+  <style>
+    :root { --navy:#0f1f3d; --blue:#2563eb; --ink:#10213f; --muted:#64748b; --line:#d9e1ed; --paper:#f5f8fc; --white:#fff; --green:#047857; --orange:#c2410c; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:#101827; color:var(--ink); font-family:"Noto Sans KR","Malgun Gothic",Arial,sans-serif; overflow:hidden; }
+    .deck { width:1920px; height:1080px; transform-origin:top left; position:relative; background:var(--paper); }
+    .slide { display:none; width:100%; height:100%; padding:90px 132px 84px; position:relative; background:var(--paper); }
+    .slide.active { display:block; }
+    .topline { height:9px; background:var(--blue); position:absolute; top:0; left:0; right:0; }
+    .eyebrow { margin:0 0 18px; color:var(--blue); font-size:24px; font-weight:800; letter-spacing:.11em; text-transform:uppercase; }
+    h1 { max-width:1240px; margin:0; font-size:82px; line-height:1.12; letter-spacing:-.055em; }
+    h2 { margin:0; font-size:58px; letter-spacing:-.045em; line-height:1.18; }
+    .lead { max-width:930px; margin:28px 0 0; font-size:30px; line-height:1.58; color:#42516b; }
+    .footer { position:absolute; bottom:44px; left:132px; right:132px; display:flex; justify-content:space-between; color:var(--muted); font-size:20px; letter-spacing:.06em; }
+    .accent { color:var(--blue); }
+    .hero-rule { width:110px; height:12px; margin:46px 0 30px; background:var(--blue); }
+    .title-meta { position:absolute; bottom:164px; left:132px; color:var(--muted); font-size:26px; }
+    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:34px; margin-top:48px; }
+    .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:26px; margin-top:42px; }
+    .panel { background:var(--white); border:1px solid var(--line); padding:32px; min-height:190px; }
+    .panel h3 { margin:0 0 15px; font-size:29px; letter-spacing:-.03em; }
+    .panel p, .panel li { margin:0; color:#4c5d78; font-size:23px; line-height:1.5; }
+    .panel ul { margin:0; padding-left:1.2em; }
+    .flow { display:grid; grid-template-columns:1fr 72px 1fr 72px 1fr; align-items:center; margin-top:82px; }
+    .step { min-height:228px; padding:34px; background:var(--white); border:1px solid var(--line); }
+    .step .no { color:var(--blue); font-size:23px; font-weight:800; }
+    .step h3 { margin:13px 0; font-size:32px; }
+    .step p { margin:0; color:#4c5d78; font-size:22px; line-height:1.45; }
+    .arrow { text-align:center; color:var(--blue); font-size:56px; }
+    .kpi { padding:28px; background:var(--white); border-top:8px solid var(--blue); }
+    .kpi strong { display:block; font-size:42px; letter-spacing:-.04em; }
+    .kpi span { display:block; margin-top:14px; color:var(--muted); font-size:21px; line-height:1.45; }
+    .checks { margin-top:40px; width:100%; border-collapse:collapse; background:var(--white); font-size:22px; }
+    .checks th, .checks td { padding:20px 24px; border-bottom:1px solid var(--line); text-align:left; }
+    .checks th { background:#eaf1fb; color:#44546f; font-size:18px; letter-spacing:.05em; }
+    .pass { color:var(--green); font-weight:800; }
+    .work { color:var(--orange); font-weight:800; }
+    .code { margin-top:46px; padding:24px 30px; background:var(--navy); color:#e9f0ff; font-family:Consolas,monospace; font-size:24px; line-height:1.75; }
+    .closing { display:flex; height:720px; align-items:center; }
+    .closing h2 { font-size:76px; max-width:1100px; }
+    .nav { position:fixed; right:24px; bottom:20px; display:flex; gap:10px; z-index:5; }
+    .nav button { width:46px; height:42px; border:1px solid #475569; border-radius:4px; background:#17233a; color:#fff; font-size:22px; cursor:pointer; }
+    .nav button:hover { background:var(--blue); }
+    @media print { body { overflow:visible; background:white; } .deck { transform:none !important; } .slide { display:block; page-break-after:always; } .nav { display:none; } }
+  </style>
+</head>
+<body>
+  <main class="deck" aria-label="LineFlow 중간고사 MVP 발표자료">
+    <section class="slide active">
+      <div class="topline"></div>
+      <p class="eyebrow">LineFlow · Midterm MVP</p>
+      <div class="hero-rule"></div>
+      <h1>통신 회선 영업의<br><span class="accent">견적·손익·재약정</span>을<br>한 흐름으로 관리합니다.</h1>
+      <p class="lead">견적부터 영업 추적, 약정 만료 대응까지 필요한 판단 정보를 한 화면 흐름으로 연결한 브라우저 기반 MVP입니다.</p>
+      <p class="title-meta">중간고사 제출 · React + TypeScript + Vite · 2026.11.06</p>
+      <div class="footer"><span>LINEFLOW</span><span>01 / 07</span></div>
+    </section>
+
+    <section class="slide">
+      <div class="topline"></div>
+      <p class="eyebrow">Problem</p>
+      <h2>영업 정보가 나뉘면<br>기회와 수익성을 함께 놓칩니다.</h2>
+      <div class="grid3">
+        <article class="panel"><h3>견적 판단의 지연</h3><p>투자비와 월 원가가 분리되면 영업 단계에서 실제 수익성을 빠르게 비교하기 어렵습니다.</p></article>
+        <article class="panel"><h3>후속 접촉의 누락</h3><p>다음 추적일과 접촉 이력이 흩어지면 오늘 처리해야 할 견적이 보이지 않습니다.</p></article>
+        <article class="panel"><h3>재약정 기회 손실</h3><p>약정 종료일과 기존 회선 정보가 연결되지 않으면 만료 임박 고객을 선제적으로 관리하기 어렵습니다.</p></article>
+      </div>
+      <div class="footer"><span>LINEFLOW · PROBLEM</span><span>02 / 07</span></div>
+    </section>
+
+    <section class="slide">
+      <div class="topline"></div>
+      <p class="eyebrow">Core Flow</p>
+      <h2>입력은 한 번, 판단과 후속 업무는 연결합니다.</h2>
+      <div class="flow">
+        <article class="step"><div class="no">01</div><h3>견적과 손익</h3><p>투자비·월 원가·월 회선료를 입력하면 이익, 이익률, 회수기간을 즉시 계산합니다.</p></article>
+        <div class="arrow">→</div>
+        <article class="step"><div class="no">02</div><h3>영업 추적</h3><p>오늘 예정·지연 견적을 모아 보고, 접촉 기록과 상태를 빠르게 갱신합니다.</p></article>
+        <div class="arrow">→</div>
+        <article class="step"><div class="no">03</div><h3>회선과 재약정</h3><p>수주 견적을 회선으로 연결하고 만료 임박 회선에서 재약정 견적을 만듭니다.</p></article>
+      </div>
+      <div class="footer"><span>LINEFLOW · FLOW</span><span>03 / 07</span></div>
+    </section>
+
+    <section class="slide">
+      <div class="topline"></div>
+      <p class="eyebrow">Delivered Features</p>
+      <h2>제출 범위의 핵심 업무 흐름을 구현했습니다.</h2>
+      <div class="grid3">
+        <div class="kpi"><strong>영업 파이프라인</strong><span>28건의 가상 영업기회, 월·상품·고객군·확률 필터, 원본 금액·가중 금액·상세 조회</span></div>
+        <div class="kpi"><strong>수주·실주 분석</strong><span>진행중·수주·실주 집계, 진행중 제외 수주율, 실주 사유와 상품 필터</span></div>
+        <div class="kpi"><strong>기술실사 관리</strong><span>가능·조건부가능·불가·미처리 분리, 서비스·대역폭·가상 고객 ID 필터</span></div>
+      </div>
+      <div class="grid2">
+        <div class="panel"><h3>기존 MVP 유지</h3><p>기존 견적·손익·영업 추적·회선 및 재약정 흐름을 유지하고 데이터 분석 화면을 점진적으로 추가했습니다.</p></div>
+        <div class="panel"><h3>가상 데이터 전용</h3><p>제공 JSON의 <b>SYNTHETIC_DEMO_ONLY</b>를 확인해 사용했습니다. 실제 회사 원본 데이터·외부 전송은 하지 않았습니다.</p></div>
+      </div>
+      <div class="footer"><span>LINEFLOW · DELIVERY</span><span>04 / 07</span></div>
+    </section>
+
+    <section class="slide">
+      <div class="topline"></div>
+      <p class="eyebrow">Data & Architecture</p>
+      <h2>가벼운 구조로 시연 가능한<br>업무 연결성을 확보했습니다.</h2>
+      <div class="grid2">
+        <article class="panel"><h3>Frontend</h3><ul><li>React + TypeScript + Vite</li><li>HashRouter 기반 화면 경로</li><li>Tailwind CSS 기반 업무형 UI</li></ul></article>
+        <article class="panel"><h3>State & Rules</h3><ul><li>Context + useReducer</li><li>순수 함수로 손익·날짜 판정 분리</li><li>localStorage 단일 키 영속화</li></ul></article>
+      </div>
+      <div class="grid2">
+        <article class="panel"><h3>데이터 단위와 제한</h3><p>파이프라인은 백만원, 견적가는 천원 단위로 분리했습니다. 파이프라인 매출은 MRC/NRC가 검증되지 않아 월 반복매출로 단정하지 않았습니다.</p></article>
+        <article class="panel"><h3>자동 매칭 금지</h3><p>가상 customer ID는 화면 탐색용입니다. 원본에는 검증된 공통 Deal ID가 없으므로 영업기회·견적·실사를 자동 연결하지 않습니다.</p></article>
+      </div>
+      <div class="footer"><span>LINEFLOW · ARCHITECTURE</span><span>05 / 07</span></div>
+    </section>
+
+    <section class="slide">
+      <div class="topline"></div>
+      <p class="eyebrow">Verification</p>
+      <h2>핵심 업무 규칙과 빌드 품질을<br>자동 검증했습니다.</h2>
+      <table class="checks">
+        <thead><tr><th>검증</th><th>기준</th><th>결과</th></tr></thead>
+        <tbody>
+          <tr><td>T01 파이프라인</td><td>28건 · 1,234.10백만원 · 가중 668.96백만원 / 11월·DCI 필터</td><td class="pass">통과</td></tr>
+          <tr><td>T02 수주율</td><td>진행중 9 · 수주 6 · 실주 7 / 진행중 제외 46.15%</td><td class="pass">통과</td></tr>
+          <tr><td>T03 기술실사</td><td>가능 10 · 조건부 5 · 불가 6 · 미처리 5 · 보류 0 = 26건</td><td class="pass">통과</td></tr>
+          <tr><td>에이전트 작업</td><td>가상 JSON 복사·해시 일치, TDD, 부동소수점 합계 오차 수정</td><td class="pass">기록 완료</td></tr>
+          <tr><td>품질 게이트</td><td>Vitest 6개 파일·25개 테스트, TypeScript, Vite build</td><td class="pass">통과</td></tr>
+        </tbody>
+      </table>
+      <div class="footer"><span>LINEFLOW · VERIFICATION</span><span>06 / 07</span></div>
+    </section>
+
+    <section class="slide">
+      <div class="topline"></div>
+      <p class="eyebrow">Next</p>
+      <div class="closing"><div><h2>중간고사 제출 가능한 핵심 흐름을 완성했고,<br><span class="accent">다음은 시연 자동화와 운영 확장</span>입니다.</h2><div class="grid2"><div class="panel"><h3>다음 우선순위</h3><p>브라우저 E2E·새로고침 검증, 화면 캡처, JSON 백업·가져오기, 시연 기준일 변경</p></div><div class="panel"><h3>범위 밖 확장</h3><p>서버·DB·권한, PDF 견적서, 이메일·CRM 연동, 재약정 수주 시 기존 회선 처리 정책</p></div></div></div></div>
+      <div class="footer"><span>LINEFLOW · THANK YOU</span><span>07 / 07</span></div>
+    </section>
+  </main>
+  <nav class="nav" aria-label="슬라이드 이동"><button id="prev" aria-label="이전 슬라이드">←</button><button id="next" aria-label="다음 슬라이드">→</button></nav>
+  <script>
+    (() => {
+      const slides = [...document.querySelectorAll('.slide')]; let current = Number(localStorage.getItem('lineflow-deck-slide') || 0);
+      const deck = document.querySelector('.deck');
+      function fit(){ const scale = Math.min(innerWidth / 1920, innerHeight / 1080); deck.style.transform = `scale(${scale})`; }
+      function show(index){ current = (index + slides.length) % slides.length; slides.forEach((s,i)=>s.classList.toggle('active',i===current)); localStorage.setItem('lineflow-deck-slide', current); }
+      document.getElementById('prev').onclick = () => show(current - 1); document.getElementById('next').onclick = () => show(current + 1);
+      addEventListener('keydown', e => { if(['ArrowRight','PageDown',' '].includes(e.key)){ e.preventDefault(); show(current+1); } if(['ArrowLeft','PageUp'].includes(e.key)){ e.preventDefault(); show(current-1); } if(e.key==='Home') show(0); if(e.key==='End') show(slides.length-1); });
+      addEventListener('resize',fit); show(current); fit();
+    })();
+  </script>
+</body>
+</html>
