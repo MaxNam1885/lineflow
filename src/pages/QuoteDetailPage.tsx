@@ -8,7 +8,8 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ProfitSummary } from "../components/ProfitSummary";
 import { TechRequestPanel } from "../components/TechRequestPanel";
 import { createCircuitsFromWonQuote } from "../lib/workflows";
-import { changeQuoteStatus } from "../lib/quoteManagement";
+import { changeQuoteStatus, getQuoteValidity } from "../lib/quoteManagement";
+import { IN_PROGRESS_STATUSES } from "../types";
 export function QuoteDetailPage() {
   const { id } = useParams();
   const { data, dispatch, today } = useApp();
@@ -18,6 +19,8 @@ export function QuoteDetailPage() {
   if (!quote) return <p>견적을 찾을 수 없습니다.</p>;
   const customer = data.customers.find((c) => c.id === quote.customerId);
   const profit = calculateProfit({ ...quote, targetMargin: data.targetMargin });
+  const validity = getQuoteValidity(quote.quoteDate, today);
+  const inProgress = IN_PROGRESS_STATUSES.includes(quote.status);
   return (
     <div>
       <div className="mb-6 flex items-end justify-between">
@@ -144,6 +147,28 @@ export function QuoteDetailPage() {
                 </Badge>,
               ],
               ["다음 추적 예정일", quote.nextFollowUpDate || "추적일 없음"],
+              [
+                "견적 유효기한 (견적일 + 4주)",
+                validity ? (
+                  <>
+                    {validity.validUntil}{" "}
+                    {inProgress &&
+                      (validity.expired ? (
+                        <Badge tone="red">
+                          유효기간 지남 {-validity.daysLeft}일
+                        </Badge>
+                      ) : (
+                        <Badge
+                          tone={validity.daysLeft <= 7 ? "orange" : "gray"}
+                        >
+                          {validity.daysLeft}일 남음
+                        </Badge>
+                      ))}
+                  </>
+                ) : (
+                  "견적일 없음"
+                ),
+              ],
               ["메모", quote.memo || "-"],
             ].map(([label, value]) => (
               <div key={String(label)}>
