@@ -73,6 +73,9 @@ export function createSampleData(today: string): AppData {
     parentAddress: `서울시 가상구 중심로 ${index + 1}`,
     childAddress: `인천시 예시구 연결로 ${index + 1}`,
     monthlyPrice: 500000 + index * 30000,
+    // 두 건은 일부러 비워 "월 원가 누락" 확인 흐름을 보여 준다.
+    monthlyCost:
+      index === 6 || index === 13 ? undefined : 280000 + index * 17000,
     contractStartDate: addDays(today, -365),
     contractEndDate: index === 16 ? "" : addDays(today, offset),
     status: index >= 18 ? "해지" : "사용중",
