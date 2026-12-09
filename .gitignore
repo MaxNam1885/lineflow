@@ -3,3 +3,11 @@ dist/
 *.tsbuildinfo
 .env
 .DS_Store
+
+# Private or third-party material: never publish
+real_data/
+hermes_input/
+references/
+*:Zone.Identifier
+.env.*
+!.env.example
