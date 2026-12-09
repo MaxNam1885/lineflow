@@ -16,7 +16,7 @@ describe("getContractStatus", () => {
     ["2027-02-04", "180일 이내"],
     ["2027-05-04", "180일 이내"],
     ["2027-05-05", "정상"],
-    ["2026-11-04", "무약정"],
+    ["2026-11-04", "만료"],
     ["", "무약정"],
   ] as const)("종료일 %s를 %s으로 판정한다", (endDate, expected) => {
     expect(getContractStatus(endDate, today, "사용중").label).toBe(expected);
@@ -37,5 +37,9 @@ describe("isOverdueFollowUp", () => {
 describe("getContractEndDate", () => {
   it("약정 시작일과 개월 수로 전날 종료일을 계산한다", () => {
     expect(getContractEndDate("2026-01-15", 12)).toBe("2027-01-14");
+  });
+
+  it("월말 시작일은 다음 달의 마지막 날을 넘기지 않는다", () => {
+    expect(getContractEndDate("2026-01-31", 1)).toBe("2026-02-27");
   });
 });

@@ -1,4 +1,5 @@
 import type { Circuit, Quote } from "../types";
+import { getContractEndDate } from "./date";
 
 export function createRenewalQuote(
   circuit: Circuit,
@@ -42,10 +43,14 @@ export function createCircuitFromWonQuote(
     parentAddress: quote.parentAddress,
     childAddress: quote.childAddress,
     monthlyPrice: quote.monthlyPrice,
+    monthlyCost: quote.monthlyCost,
     contractStartDate: today,
-    contractEndDate: "",
+    contractMonths: quote.contractMonths,
+    contractEndDate: getContractEndDate(today, quote.contractMonths),
     status: "사용중",
     memo: `수주 견적 ${quote.quoteNumber}에서 생성`,
     linkedQuoteId: quote.id,
+    activationDate: today,
+    renewalStatus: "미착수",
   };
 }

@@ -1,4 +1,22 @@
 @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
 @tailwind base; @tailwind components; @tailwind utilities;
-@layer base { body { font-family: Pretendard, system-ui, sans-serif; } button { @apply transition-colors; } }
-@layer components { .input { @apply w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100; } .label { @apply mb-1.5 block text-sm font-semibold text-slate-700; } .btn-primary { @apply rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700; } .btn-secondary { @apply rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50; } .btn-danger { @apply rounded-md bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700; } .section-label { @apply text-xs font-bold tracking-[.12em] text-blue-600 uppercase; } }
+@layer base {
+  body { @apply bg-canvas font-sans text-ink antialiased; font-family: Pretendard, system-ui, sans-serif; }
+  button { @apply transition-colors; }
+  table { font-variant-numeric: tabular-nums; }
+}
+@layer components {
+  .input { @apply h-10 w-full rounded-md border border-line bg-white px-3 text-sm text-ink outline-none placeholder:text-slate-400 focus:border-signal focus:ring-2 focus:ring-cyan-100; }
+  .label { @apply mb-1.5 block text-sm font-semibold text-slate-700; }
+  .btn-primary { @apply inline-flex h-10 items-center justify-center rounded-md bg-navy px-4 text-sm font-semibold text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-signal focus:ring-offset-2; }
+  .btn-secondary { @apply inline-flex h-10 items-center justify-center rounded-md border border-line bg-white px-4 text-sm font-semibold text-slate-700 hover:border-slate-400 hover:bg-slate-50; }
+  .btn-danger { @apply inline-flex h-10 items-center justify-center rounded-md bg-red-700 px-4 text-sm font-semibold text-white hover:bg-red-800; }
+  .section-label { @apply text-[11px] font-bold tracking-[.14em] text-signal uppercase; }
+  .surface-card { @apply rounded-lg border border-line bg-white shadow-[0_1px_2px_rgba(12,27,51,0.04)]; }
+  .data-table { @apply w-full text-sm; }
+  .data-table thead { @apply border-b border-line bg-chrome text-left text-[11px] font-semibold tracking-wide text-slate-500; }
+  .data-table th { @apply px-4 py-3; }
+  .data-table td { @apply px-4 py-3; }
+  .data-table tbody tr { @apply border-b border-slate-100 last:border-0; }
+  .data-table tbody tr[data-interactive='true'] { @apply cursor-pointer hover:bg-cyan-50/60; }
+}

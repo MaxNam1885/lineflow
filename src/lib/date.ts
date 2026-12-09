@@ -12,8 +12,12 @@ export function getTodayLocal() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 export function getContractEndDate(startDate: string, contractMonths: number) {
-  const value = toLocalDate(startDate);
-  value.setMonth(value.getMonth() + contractMonths);
+  const [year, month, day] = startDate.split("-").map(Number);
+  const targetMonthIndex = month - 1 + contractMonths;
+  const targetYear = year + Math.floor(targetMonthIndex / 12);
+  const targetMonth = targetMonthIndex % 12;
+  const lastDay = new Date(targetYear, targetMonth + 1, 0).getDate();
+  const value = new Date(targetYear, targetMonth, Math.min(day, lastDay));
   value.setDate(value.getDate() - 1);
   return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
 }
@@ -28,7 +32,13 @@ export function getDaysRemaining(endDate: string, today: string) {
   );
 }
 export type ContractLabel =
-  "30일 이내" | "90일 이내" | "180일 이내" | "정상" | "무약정" | "해지";
+  | "만료"
+  | "30일 이내"
+  | "90일 이내"
+  | "180일 이내"
+  | "정상"
+  | "무약정"
+  | "해지";
 export function getContractStatus(
   endDate: string,
   today: string,
@@ -48,7 +58,7 @@ export function getContractStatus(
     };
   const daysRemaining = getDaysRemaining(endDate, today);
   if (daysRemaining < 0)
-    return { label: "무약정" as ContractLabel, daysRemaining, included: true };
+    return { label: "만료" as ContractLabel, daysRemaining, included: true };
   if (daysRemaining <= 30)
     return {
       label: "30일 이내" as ContractLabel,

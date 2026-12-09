@@ -20,7 +20,10 @@ export function loadData(storage: StorageLike, today: string) {
       !Array.isArray(data.circuits)
     )
       throw new Error("invalid");
-    return { data, recovered: false };
+    return {
+      data: { ...data, settlementReviews: data.settlementReviews ?? [] },
+      recovered: false,
+    };
   } catch {
     const data = createSampleData(today);
     storage.setItem(STORAGE_KEY, JSON.stringify(data));

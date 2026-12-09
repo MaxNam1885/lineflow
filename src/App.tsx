@@ -12,6 +12,10 @@ import { CircuitsPage } from "./pages/CircuitsPage";
 import { CircuitFormPage } from "./pages/CircuitFormPage";
 import { CircuitDetailPage } from "./pages/CircuitDetailPage";
 import { CustomerDetailPage } from "./pages/CustomerDetailPage";
+import { PipelinePage } from "./pages/PipelinePage";
+import { QuoteAnalysisPage } from "./pages/QuoteAnalysisPage";
+import { SurveyPage } from "./pages/SurveyPage";
+import { SettlementPage } from "./pages/SettlementPage";
 export default function App() {
   return (
     <HashRouter>
@@ -25,11 +29,15 @@ export default function App() {
             <Route path="/quotes/:id/edit" element={<QuoteFormPage />} />
             <Route path="/simulator" element={<ProfitSimulatorPage />} />
             <Route path="/data" element={<DataManagementPage />} />
+            <Route path="/pipeline" element={<PipelinePage />} />
+            <Route path="/quote-analysis" element={<QuoteAnalysisPage />} />
+            <Route path="/surveys" element={<SurveyPage />} />
             <Route path="/tracking" element={<TrackingPage />} />
             <Route path="/circuits" element={<CircuitsPage />} />
             <Route path="/circuits/new" element={<CircuitFormPage />} />
             <Route path="/circuits/:id" element={<CircuitDetailPage />} />
             <Route path="/circuits/:id/edit" element={<CircuitFormPage />} />
+            <Route path="/settlements" element={<SettlementPage />} />
             <Route path="/customers/:id" element={<CustomerDetailPage />} />
           </Routes>
         </AppShell>

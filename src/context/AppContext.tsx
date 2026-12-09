@@ -7,7 +7,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { AppData, Circuit, Customer, Quote } from "../types";
+import type {
+  AppData,
+  Circuit,
+  Customer,
+  Quote,
+  SettlementReview,
+} from "../types";
 import { getTodayLocal } from "../lib/date";
 import { loadData, saveData } from "../lib/storage";
 
@@ -15,6 +21,7 @@ type Action =
   | { type: "replace"; data: AppData }
   | { type: "upsertQuote"; quote: Quote; customer?: Customer }
   | { type: "upsertCircuit"; circuit: Circuit }
+  | { type: "upsertSettlementReview"; review: SettlementReview }
   | { type: "deleteQuote"; id: string }
   | { type: "targetMargin"; value: number };
 function reducer(state: AppData, action: Action): AppData {
@@ -29,6 +36,20 @@ function reducer(state: AppData, action: Action): AppData {
             c.id === action.circuit.id ? action.circuit : c,
           )
         : [action.circuit, ...state.circuits],
+    };
+  if (action.type === "upsertSettlementReview")
+    return {
+      ...state,
+      settlementReviews: [
+        ...(state.settlementReviews ?? []).filter(
+          (review) =>
+            !(
+              review.circuitId === action.review.circuitId &&
+              review.targetMonth === action.review.targetMonth
+            ),
+        ),
+        action.review,
+      ],
     };
   if (action.type === "deleteQuote")
     return { ...state, quotes: state.quotes.filter((q) => q.id !== action.id) };

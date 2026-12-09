@@ -15,6 +15,14 @@ export const CIRCUIT_STATUSES = ["사용중", "해지"] as const;
 export type QuoteStatus = (typeof QUOTE_STATUSES)[number];
 export type CircuitStatus = (typeof CIRCUIT_STATUSES)[number];
 export type ProductType = (typeof PRODUCT_TYPES)[number];
+export type RenewalStatus =
+  | "미착수"
+  | "고객 접촉"
+  | "조건 검토"
+  | "재약정 견적"
+  | "협상 중"
+  | "재약정 완료"
+  | "재약정 실패";
 
 export interface Customer {
   id: string;
@@ -27,6 +35,13 @@ export interface ContactRecord {
   id: string;
   date: string;
   memo: string;
+}
+export interface QuoteStatusHistoryItem {
+  from: QuoteStatus;
+  to: QuoteStatus;
+  reason: string;
+  actor: string;
+  changedAt: string;
 }
 export interface Quote {
   id: string;
@@ -47,6 +62,7 @@ export interface Quote {
   nextFollowUpDate: string;
   memo: string;
   contactHistory?: ContactRecord[];
+  statusHistory?: QuoteStatusHistoryItem[];
   linkedCircuitId?: string;
   createdAt: string;
   updatedAt: string;
@@ -60,17 +76,41 @@ export interface Circuit {
   parentAddress: string;
   childAddress: string;
   monthlyPrice: number;
+  monthlyCost?: number;
   contractStartDate: string;
+  contractMonths?: number;
   contractEndDate: string;
   status: CircuitStatus;
   memo: string;
   linkedQuoteId?: string;
+  activationDate?: string;
+  manager?: string;
+  renewalStatus?: RenewalStatus;
+  lastCustomerContactDate?: string;
+  nextActivityDate?: string;
+  renewalMemo?: string;
+  renewalQuoteId?: string;
+  renewalConfirmed?: boolean;
+  contractHistory?: Array<{
+    contractStartDate: string;
+    contractEndDate: string;
+    contractMonths?: number;
+    completedAt: string;
+  }>;
+}
+export interface SettlementReview {
+  circuitId: string;
+  targetMonth: string;
+  status: "미확인" | "확인" | "확인 필요";
+  memo: string;
+  updatedAt: string;
 }
 export interface AppData {
   customers: Customer[];
   quotes: Quote[];
   circuits: Circuit[];
   targetMargin: number;
+  settlementReviews?: SettlementReview[];
 }
 export const IN_PROGRESS_STATUSES: QuoteStatus[] = [
   "견적요청",

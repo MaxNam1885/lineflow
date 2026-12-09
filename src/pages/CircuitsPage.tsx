@@ -5,6 +5,7 @@ import { getContractStatus } from "../lib/date";
 import { createRenewalQuote } from "../lib/workflows";
 import { Badge } from "../components/Badge";
 import { won } from "../components/MoneyInput";
+import { summarizeContractRisk } from "../lib/contractManagement";
 export function CircuitsPage() {
   const { data, today, dispatch } = useApp();
   const navigate = useNavigate();
@@ -19,6 +20,7 @@ export function CircuitsPage() {
   );
   const customer = (id: string) =>
     data.customers.find((c) => c.id === id)?.name ?? "-";
+  const risk = summarizeContractRisk(data.circuits, today);
   const renewal = (id: string) => {
     const c = data.circuits.find((x) => x.id === id);
     if (!c) return;
@@ -54,6 +56,21 @@ export function CircuitsPage() {
           ),
         )}
       </div>
+      <section className="mt-5 grid grid-cols-6 gap-3">
+        {[
+          ["관리 회선", `${risk.managed}회선`],
+          ["30일 이내", `${risk.within30}회선`],
+          ["31~90일", `${risk.within90}회선`],
+          ["만료 미처리", `${risk.expired}회선`],
+          ["재약정 진행", `${risk.renewalInProgress}회선`],
+          ["위험 MRC", won(risk.riskMrc)],
+        ].map(([label, value]) => (
+          <div className="surface-card p-4" key={label}>
+            <p className="text-xs text-slate-500">{label}</p>
+            <p className="mt-2 text-lg font-bold">{value}</p>
+          </div>
+        ))}
+      </section>
       <div className="mt-5 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-left text-xs text-slate-500">
@@ -83,7 +100,11 @@ export function CircuitsPage() {
                 (s.label === "30일 이내" || s.label === "90일 이내");
               return (
                 <tr key={c.id} className="border-t">
-                  <td className="px-4 py-3 font-semibold">{c.circuitNumber}</td>
+                  <td className="px-4 py-3 font-semibold text-blue-700">
+                    <button onClick={() => navigate(`/circuits/${c.id}`)}>
+                      {c.circuitNumber}
+                    </button>
+                  </td>
                   <td>{customer(c.customerId)}</td>
                   <td>
                     {c.productType} · {c.specification}

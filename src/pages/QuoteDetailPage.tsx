@@ -7,6 +7,7 @@ import { Badge } from "../components/Badge";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ProfitSummary } from "../components/ProfitSummary";
 import { createCircuitFromWonQuote } from "../lib/workflows";
+import { changeQuoteStatus } from "../lib/quoteManagement";
 export function QuoteDetailPage() {
   const { id } = useParams();
   const { data, dispatch, today } = useApp();
@@ -31,6 +32,12 @@ export function QuoteDetailPage() {
               <button
                 className="btn-primary"
                 onClick={() => {
+                  if (
+                    !window.confirm(
+                      "약정·개통 정보는 회선 화면에서 확인할 수 있습니다. 이 수주 견적을 기반으로 회선을 등록할까요?",
+                    )
+                  )
+                    return;
                   const circuit = createCircuitFromWonQuote(
                     quote,
                     `L-${today.slice(0, 4)}-${String(data.circuits.length + 1).padStart(3, "0")}`,
@@ -82,11 +89,14 @@ export function QuoteDetailPage() {
           onChange={(e) =>
             dispatch({
               type: "upsertQuote",
-              quote: {
-                ...quote,
-                status: e.target.value as typeof quote.status,
-                updatedAt: today,
-              },
+              quote: changeQuoteStatus(
+                quote,
+                e.target.value as typeof quote.status,
+                window.prompt("상태 변경 사유 또는 메모를 입력하세요.") ??
+                  "상태 변경",
+                "로컬 사용자",
+                today,
+              ),
             })
           }
         >
@@ -146,7 +156,56 @@ export function QuoteDetailPage() {
               예상 이익 {won(profit.expectedProfit)} · 이익률{" "}
               {profit.profitMargin ?? "-"}%
             </p>
+            <p className="mt-1 text-slate-600">
+              목표 {data.targetMargin}% 대비{" "}
+              {profit.profitMargin === null
+                ? "산정 불가"
+                : `${Math.round((profit.profitMargin - data.targetMargin) * 10) / 10}%p`}{" "}
+              · 목표 달성 최소 월 회선료 {won(profit.targetMonthlyPrice)}
+            </p>
           </div>
+          <div className="mt-6 border-t pt-5">
+            <h4 className="font-bold">상태 변경 이력</h4>
+            <div className="mt-3 space-y-3 text-sm">
+              {(quote.statusHistory ?? []).length ? (
+                (quote.statusHistory ?? []).map((item, index) => (
+                  <div
+                    className="border-l-2 border-cyan-500 pl-3"
+                    key={`${item.changedAt}-${index}`}
+                  >
+                    <p className="font-medium">
+                      {item.from} → {item.to}
+                    </p>
+                    <p className="text-slate-500">
+                      {item.changedAt} · {item.actor} ·{" "}
+                      {item.reason || "메모 없음"}
+                    </p>
+                  </div>
+                ))
+              ) : (
+                <p className="text-slate-400">
+                  아직 기록된 상태 변경 이력이 없습니다.
+                </p>
+              )}
+            </div>
+          </div>
+          {data.circuits.filter((c) => c.linkedQuoteId === quote.id).length >
+            0 && (
+            <div className="mt-5">
+              <p className="mb-2 text-sm font-semibold">연결 회선</p>
+              {data.circuits
+                .filter((c) => c.linkedQuoteId === quote.id)
+                .map((c) => (
+                  <button
+                    className="mr-2 text-sm font-semibold text-blue-600"
+                    key={c.id}
+                    onClick={() => navigate(`/circuits/${c.id}`)}
+                  >
+                    {c.circuitNumber}
+                  </button>
+                ))}
+            </div>
+          )}
         </div>
         <ProfitSummary
           input={{ ...quote, targetMargin: data.targetMargin }}

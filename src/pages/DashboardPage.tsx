@@ -60,12 +60,38 @@ export function DashboardPage() {
           ?.scrollIntoView({ behavior: "smooth" }),
     },
   ];
+  const coreAreas = [
+    {
+      number: "01",
+      title: "영업·견적",
+      description: "영업기회부터 견적 제출과 후속 활동을 관리합니다.",
+      menus: "견적 관리 · 영업 파이프라인 · 영업 추적",
+      value: `${activeQuotes.length}건 진행 중`,
+      action: () => navigate("/quotes?quick=active"),
+    },
+    {
+      number: "02",
+      title: "회선·계약",
+      description: "개통 회선의 약정 만료와 재약정 대응을 관리합니다.",
+      menus: "회선 및 계약 관리 · 기술심사 관리",
+      value: `${expiring.length}회선 만료 위험`,
+      action: () => navigate("/circuits"),
+    },
+    {
+      number: "03",
+      title: "수익·정산",
+      description: "수주 결과와 견적 손익, 월별 예상 정산을 검증합니다.",
+      menus: "수주·실주 분석 · 손익 계산 · 정산 예정 관리 · 데이터 관리",
+      value: `${data.circuits.filter((c) => c.status === "사용중").length}회선 예상 정산`,
+      action: () => navigate("/settlements"),
+    },
+  ];
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <div className="flex items-end justify-between">
         <div>
           <p className="section-label">운영 현황</p>
-          <h3 className="mt-1 text-2xl font-bold">
+          <h3 className="mt-1 text-2xl font-semibold tracking-tight">
             오늘 확인할 영업과 약정 위험
           </h3>
         </div>
@@ -73,21 +99,47 @@ export function DashboardPage() {
           + 신규 견적 등록
         </button>
       </div>
-      <section className="grid grid-cols-4 gap-4">
+      <section className="grid gap-3 lg:grid-cols-3">
+        {coreAreas.map((area) => (
+          <button
+            key={area.number}
+            onClick={area.action}
+            className="surface-card border-l-4 border-l-signal p-5 text-left hover:border-cyan-400"
+          >
+            <div className="flex items-center justify-between">
+              <p className="section-label">{area.number} 핵심 기능</p>
+              <span className="text-sm text-signal">→</span>
+            </div>
+            <h4 className="mt-2 text-lg font-bold">{area.title}</h4>
+            <p className="mt-2 text-sm leading-5 text-slate-600">
+              {area.description}
+            </p>
+            <p className="mt-3 text-xs text-slate-500">{area.menus}</p>
+            <p className="mt-4 border-t border-line pt-3 text-sm font-semibold text-navy">
+              {area.value}
+            </p>
+          </button>
+        ))}
+      </section>
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((card) => (
           <button
             key={card.label}
             onClick={card.action}
-            className="rounded-lg border border-slate-200 bg-white p-5 text-left shadow-sm hover:border-blue-300"
+            className="surface-card min-h-36 p-5 text-left hover:border-cyan-400"
           >
-            <p className="text-sm font-semibold text-slate-500">{card.label}</p>
-            <p className="mt-2 text-3xl font-bold text-navy">{card.value}</p>
-            <p className="mt-3 text-xs text-slate-500">{card.sub}</p>
+            <p className="text-xs font-semibold tracking-wide text-slate-500">
+              {card.label}
+            </p>
+            <p className="mt-3 text-3xl font-semibold tracking-tight text-navy tabular-nums">
+              {card.value}
+            </p>
+            <p className="mt-3 text-xs leading-5 text-slate-500">{card.sub}</p>
           </button>
         ))}
       </section>
-      <section className="grid grid-cols-2 gap-6">
-        <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="grid grid-cols-2 gap-4">
+        <div className="surface-card overflow-hidden p-5">
           <div className="mb-4 flex items-center justify-between">
             <h4 className="font-bold">추적 지연 견적</h4>
             <Badge tone="red">{overdue.length}건</Badge>
@@ -129,10 +181,7 @@ export function DashboardPage() {
             </tbody>
           </table>
         </div>
-        <div
-          id="circuit-risk"
-          className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm"
-        >
+        <div id="circuit-risk" className="surface-card overflow-hidden p-5">
           <div className="mb-4 flex items-center justify-between">
             <h4 className="font-bold">만료·무약정 회선</h4>
             <Badge tone="orange">관리 필요</Badge>
@@ -181,14 +230,14 @@ export function DashboardPage() {
           </table>
         </div>
       </section>
-      <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="surface-card p-5">
         <h4 className="font-bold">상태별 견적 건수</h4>
         <div className="mt-5 grid grid-cols-7 gap-4">
           {Object.entries(quoteCounts).map(([status, count]) => (
             <div key={status}>
               <div className="flex h-28 items-end">
                 <div
-                  className="w-full rounded-t bg-blue-500"
+                  className="w-full rounded-t bg-gradient-to-t from-signal to-cyan-400"
                   style={{ height: `${Math.max(15, count * 28)}%` }}
                 />
               </div>

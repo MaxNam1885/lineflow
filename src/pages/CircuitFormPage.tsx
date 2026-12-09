@@ -1,7 +1,13 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useApp } from "../context/AppContext";
-import { CIRCUIT_SPECS, PRODUCT_TYPES, type Circuit } from "../types";
+import {
+  CIRCUIT_SPECS,
+  CONTRACT_MONTHS,
+  PRODUCT_TYPES,
+  type Circuit,
+} from "../types";
+import { getContractEndDate } from "../lib/date";
 export function CircuitFormPage() {
   const { data, dispatch, today } = useApp();
   const { id } = useParams();
@@ -9,28 +15,53 @@ export function CircuitFormPage() {
   const existing = data.circuits.find((c) => c.id === id);
   const initial = useMemo<Circuit>(
     () =>
-      existing ?? {
-        id: crypto.randomUUID(),
-        circuitNumber: `L-${today.slice(0, 4)}-${String(data.circuits.length + 1).padStart(3, "0")}`,
-        customerId: data.customers[0]?.id ?? "",
-        productType: "전용회선",
-        specification: "100M",
-        parentAddress: "",
-        childAddress: "",
-        monthlyPrice: 0,
-        contractStartDate: today,
-        contractEndDate: "",
-        status: "사용중",
-        memo: "",
-      },
+      existing
+        ? { ...existing, contractMonths: existing.contractMonths ?? 36 }
+        : {
+            id: crypto.randomUUID(),
+            circuitNumber: `L-${today.slice(0, 4)}-${String(data.circuits.length + 1).padStart(3, "0")}`,
+            customerId: data.customers[0]?.id ?? "",
+            productType: "전용회선",
+            specification: "100M",
+            parentAddress: "",
+            childAddress: "",
+            monthlyPrice: 0,
+            monthlyCost: undefined,
+            contractStartDate: today,
+            contractMonths: 36,
+            contractEndDate: getContractEndDate(today, 36),
+            status: "사용중",
+            memo: "",
+          },
     [existing, data, today],
   );
   const [form, setForm] = useState(initial);
   const update = <K extends keyof Circuit>(k: K, v: Circuit[K]) =>
-    setForm((x) => ({ ...x, [k]: v }));
+    setForm((current) => {
+      const next = { ...current, [k]: v };
+      if (
+        (k === "contractStartDate" || k === "contractMonths") &&
+        next.contractStartDate &&
+        next.contractMonths
+      ) {
+        return {
+          ...next,
+          contractEndDate: getContractEndDate(
+            next.contractStartDate,
+            next.contractMonths,
+          ),
+        };
+      }
+      return next;
+    });
   const save = () => {
-    if (!form.customerId || !form.parentAddress || !form.childAddress)
-      return window.alert("고객사와 상위국·하위국 주소를 입력하세요.");
+    if (
+      !form.customerId ||
+      !form.parentAddress ||
+      !form.childAddress ||
+      !form.contractMonths
+    )
+      return window.alert("고객사, 상·하위국 주소와 약정기간을 입력하세요.");
     dispatch({ type: "upsertCircuit", circuit: form });
     navigate(`/circuits/${form.id}`);
   };
@@ -130,12 +161,41 @@ export function CircuitFormPage() {
             />
           </label>
           <label>
+            <span className="label">월 원가 (정산 예정용)</span>
+            <input
+              className="input"
+              type="number"
+              min="0"
+              value={form.monthlyCost ?? ""}
+              onChange={(e) =>
+                update(
+                  "monthlyCost",
+                  e.target.value === "" ? undefined : Number(e.target.value),
+                )
+              }
+            />
+          </label>
+          <label>
+            <span className="label">약정기간</span>
+            <select
+              className="input"
+              value={form.contractMonths ?? ""}
+              onChange={(e) => update("contractMonths", Number(e.target.value))}
+            >
+              {CONTRACT_MONTHS.map((months) => (
+                <option key={months} value={months}>
+                  {months}개월
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             <span className="label">약정 종료일</span>
             <input
               className="input"
               type="date"
               value={form.contractEndDate}
-              onChange={(e) => update("contractEndDate", e.target.value)}
+              readOnly
             />
           </label>
           <label>
@@ -150,6 +210,14 @@ export function CircuitFormPage() {
               <option>사용중</option>
               <option>해지</option>
             </select>
+          </label>
+          <label className="col-span-2">
+            <span className="label">담당자 (선택)</span>
+            <input
+              className="input"
+              value={form.manager ?? ""}
+              onChange={(e) => update("manager", e.target.value)}
+            />
           </label>
           <label className="col-span-2">
             <span className="label">메모</span>

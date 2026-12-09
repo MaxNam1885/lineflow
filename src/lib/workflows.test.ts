@@ -44,9 +44,14 @@ describe("renewal workflows", () => {
     ).toBe("l-1");
   });
   it("수주 견적은 연결 견적 id를 가진 회선을 만든다", () => {
-    expect(
-      createCircuitFromWonQuote(quote, "L-2026-002", "2026-11-05")
-        .linkedQuoteId,
-    ).toBe("q-1");
+    const created = createCircuitFromWonQuote(
+      quote,
+      "L-2026-002",
+      "2026-11-05",
+    );
+
+    expect(created.linkedQuoteId).toBe("q-1");
+    expect(created.contractMonths).toBe(36);
+    expect(created.contractEndDate).toBe("2029-11-04");
   });
 });
