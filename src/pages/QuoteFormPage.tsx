@@ -13,6 +13,17 @@ import { MoneyInput } from "../components/MoneyInput";
 import { ProfitSummary } from "../components/ProfitSummary";
 import { createTechRequest } from "../lib/techRequest";
 import { changeQuoteStatus } from "../lib/quoteManagement";
+import {
+  REQUEST_EXAMPLE,
+  parseQuoteRequest,
+  type ParsedRequest,
+} from "../lib/requestParser";
+
+interface AutoFillResult {
+  parsed: ParsedRequest;
+  /** 찾았지만 선택 목록에 없어 채우지 못한 값 */
+  notes: string[];
+}
 
 export function QuoteFormPage() {
   const { data, dispatch, today } = useApp();
@@ -52,37 +63,44 @@ export function QuoteFormPage() {
   const [form, setForm] = useState(initial);
   const [newCustomer, setNewCustomer] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [requestText, setRequestText] = useState("");
+  const [autoFill, setAutoFill] = useState<AutoFillResult | null>(null);
+  // 자동으로 채운 입력란: 테두리로 표시한다.
+  const [filledKeys, setFilledKeys] = useState<Set<string>>(new Set());
   const update = <K extends keyof Quote>(key: K, value: Quote[K]) =>
     setForm((v) => ({ ...v, [key]: value }));
-  const save = () => {
+  const mark = (key: string) =>
+    filledKeys.has(key) ? " border-burgundy-400 bg-burgundy-50" : "";
+
+  const save = (target: Quote = form, customerName: string = newCustomer) => {
     const next: Record<string, string> = {};
-    if (!form.customerId && !newCustomer.trim())
+    if (!target.customerId && !customerName.trim())
       next.customer = "고객사를 선택하거나 새로 입력하세요.";
-    if (!form.parentAddress) next.parentAddress = "상위국 주소는 필수입니다.";
-    if (!form.childAddress) next.childAddress = "하위국 주소는 필수입니다.";
-    if (form.circuitCount < 1)
+    if (!target.parentAddress) next.parentAddress = "상위국 주소는 필수입니다.";
+    if (!target.childAddress) next.childAddress = "하위국 주소는 필수입니다.";
+    if (target.circuitCount < 1)
       next.circuitCount = "회선 수는 1 이상이어야 합니다.";
     if (
-      [form.monthlyPrice, form.monthlyCost, form.investmentCost].some(
+      [target.monthlyPrice, target.monthlyCost, target.investmentCost].some(
         (v) => v < 0,
       )
     )
       next.money = "금액은 음수일 수 없습니다.";
     setErrors(next);
-    if (Object.keys(next).length) return;
-    let customerId = form.customerId;
+    if (Object.keys(next).length) return false;
+    let customerId = target.customerId;
     let customer;
-    if (newCustomer.trim()) {
+    if (customerName.trim()) {
       customerId = crypto.randomUUID();
       customer = {
         id: customerId,
-        name: newCustomer.trim(),
+        name: customerName.trim(),
         industry: "미분류",
         memo: "견적 등록 시 자동 추가",
         createdAt: today,
       };
     }
-    let saved: Quote = { ...form, customerId, updatedAt: today };
+    let saved: Quote = { ...target, customerId, updatedAt: today };
     // 새 견적 요청이면 기술팀 투자비 요청을 함께 만들고 기술검토 단계로 넘긴다.
     const techRequest =
       !existing && saved.status === "견적요청"
@@ -104,14 +122,93 @@ export function QuoteFormPage() {
     dispatch({ type: "upsertQuote", quote: saved, customer });
     if (techRequest)
       dispatch({ type: "upsertTechRequest", request: techRequest });
-    navigate(`/quotes/${form.id}`);
+    navigate(`/quotes/${target.id}`);
+    return true;
   };
+
+  /** 요청 글에서 뽑은 조건을 양식에 채운다. alsoSave 이면 빠진 것이 없을 때 바로 저장한다. */
+  const applyRequest = (alsoSave: boolean) => {
+    const parsed = parseQuoteRequest(requestText, data.customers);
+    const { fields } = parsed;
+    const notes: string[] = [];
+    // 찾았지만 선택 목록에 없어 채우지 못한 항목 이름
+    const unfilled: string[] = [];
+    const keys = new Set<string>();
+    const nextForm: Quote = { ...form };
+    let nextNewCustomer = newCustomer;
+
+    if (fields.customerId) {
+      nextForm.customerId = fields.customerId;
+      nextNewCustomer = "";
+      keys.add("customerId");
+    } else if (fields.customerName) {
+      nextForm.customerId = "";
+      nextNewCustomer = fields.customerName;
+      keys.add("newCustomer");
+    }
+    if (fields.productType) {
+      nextForm.productType = fields.productType;
+      keys.add("productType");
+    }
+    if (fields.specification) {
+      if ((CIRCUIT_SPECS as readonly string[]).includes(fields.specification)) {
+        nextForm.specification = fields.specification;
+        keys.add("specification");
+      } else {
+        unfilled.push("회선 규격");
+        notes.push(
+          `회선 규격 ${fields.specification}은(는) 선택 목록에 없어 채우지 않았습니다.`,
+        );
+      }
+    }
+    if (fields.circuitCount) {
+      nextForm.circuitCount = fields.circuitCount;
+      keys.add("circuitCount");
+    }
+    if (fields.contractMonths) {
+      if (
+        (CONTRACT_MONTHS as readonly number[]).includes(fields.contractMonths)
+      ) {
+        nextForm.contractMonths = fields.contractMonths;
+        keys.add("contractMonths");
+      } else {
+        unfilled.push("약정기간");
+        notes.push(
+          `약정 ${fields.contractMonths}개월은 선택 목록에 없어 채우지 않았습니다.`,
+        );
+      }
+    }
+    if (fields.parentAddress) {
+      nextForm.parentAddress = fields.parentAddress;
+      keys.add("parentAddress");
+    }
+    if (fields.childAddress) {
+      nextForm.childAddress = fields.childAddress;
+      keys.add("childAddress");
+    }
+
+    setForm(nextForm);
+    setNewCustomer(nextNewCustomer);
+    setFilledKeys(keys);
+    setAutoFill({
+      parsed: {
+        ...parsed,
+        found: parsed.found.filter((label) => !unfilled.includes(label)),
+        missing: [...parsed.missing, ...unfilled],
+      },
+      notes,
+    });
+    // 빠진 것이 하나라도 있으면 저장하지 않고 사람이 확인하게 둔다.
+    if (alsoSave && parsed.missing.length === 0 && notes.length === 0)
+      save(nextForm, nextNewCustomer);
+  };
+
   const field = (label: string, key: keyof Quote, type = "text") => (
     <label>
       <span className="label">{label}</span>
       <input
         type={type}
-        className="input"
+        className={`input${mark(key)}`}
         value={String(form[key] ?? "")}
         onChange={(e) =>
           update(
@@ -122,6 +219,9 @@ export function QuoteFormPage() {
           )
         }
       />
+      {errors[key] && (
+        <p className="mt-1 text-xs text-red-600">{errors[key]}</p>
+      )}
     </label>
   );
   return (
@@ -137,15 +237,109 @@ export function QuoteFormPage() {
           취소
         </button>
       </div>
-      <div className="grid grid-cols-[1fr_360px] gap-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
         <div className="space-y-5">
+          {!existing && (
+            <section className="surface-card border-l-4 border-l-signal p-6">
+              <p className="section-label">auto fill</p>
+              <h4 className="mt-1 font-bold">
+                고객 요청 글 붙여 넣기 → 자동 입력
+              </h4>
+              <p className="mt-1 text-sm text-slate-600">
+                메일이나 메신저로 받은 견적 요청을 그대로 붙여 넣으세요.
+                고객사·상품·규격·회선 수·구간·약정을 찾아 아래 양식에 채웁니다.
+              </p>
+              <textarea
+                className="input mt-3 h-auto py-2"
+                rows={5}
+                aria-label="고객 요청 글"
+                placeholder="예: [가상넷솔루션] 서울 가상데이터센터 ~ 판교 샘플캠퍼스 전용회선 1G*2회선 견적 요청"
+                value={requestText}
+                onChange={(e) => setRequestText(e.target.value)}
+              />
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  className="btn-primary"
+                  disabled={!requestText.trim()}
+                  onClick={() => applyRequest(true)}
+                >
+                  채우고 기술팀 요청까지 만들기
+                </button>
+                <button
+                  className="btn-secondary"
+                  disabled={!requestText.trim()}
+                  onClick={() => applyRequest(false)}
+                >
+                  양식만 채우기
+                </button>
+                <button
+                  className="btn-secondary"
+                  onClick={() => setRequestText(REQUEST_EXAMPLE)}
+                >
+                  예시 글 넣기
+                </button>
+              </div>
+              {autoFill && (
+                <div role="status" className="page-enter mt-4 text-sm">
+                  {autoFill.parsed.found.length > 0 ? (
+                    <p className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-emerald-700">
+                        자동으로 채운 항목 {autoFill.parsed.found.length}개
+                      </span>
+                      {autoFill.parsed.found.map((label) => (
+                        <span
+                          key={label}
+                          className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700"
+                        >
+                          {label}
+                        </span>
+                      ))}
+                    </p>
+                  ) : (
+                    <p className="font-semibold text-orange-700">
+                      글에서 견적 조건을 찾지 못했습니다. 아래 양식에 직접
+                      입력해 주세요.
+                    </p>
+                  )}
+                  {autoFill.parsed.missing.length > 0 && (
+                    <p className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-orange-700">
+                        직접 확인할 항목
+                      </span>
+                      {autoFill.parsed.missing.map((label) => (
+                        <span
+                          key={label}
+                          className="rounded-full bg-orange-50 px-2 py-0.5 text-xs font-semibold text-orange-700"
+                        >
+                          {label}
+                        </span>
+                      ))}
+                    </p>
+                  )}
+                  {autoFill.notes.map((note) => (
+                    <p key={note} className="mt-2 text-orange-700">
+                      {note}
+                    </p>
+                  ))}
+                  {(autoFill.parsed.missing.length > 0 ||
+                    autoFill.notes.length > 0) &&
+                    autoFill.parsed.found.length > 0 && (
+                      <p className="mt-2 text-slate-600">
+                        빠진 항목이 있어 저장하지 않았습니다. 아래에서 확인한 뒤
+                        "견적 저장"을 누르면 기술팀 요청이 만들어집니다.
+                      </p>
+                    )}
+                </div>
+              )}
+            </section>
+          )}
           <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
             <h4 className="mb-4 font-bold">1. 고객사 및 회선 조건</h4>
             <div className="grid grid-cols-2 gap-4">
               <label>
                 <span className="label">기존 고객사</span>
                 <select
-                  className="input"
+                  className={`input${mark("customerId")}`}
                   value={form.customerId}
                   onChange={(e) => update("customerId", e.target.value)}
                 >
@@ -160,7 +354,7 @@ export function QuoteFormPage() {
               <label>
                 <span className="label">새 고객사 입력</span>
                 <input
-                  className="input"
+                  className={`input${mark("newCustomer")}`}
                   placeholder="입력하면 고객사에 자동 추가"
                   value={newCustomer}
                   onChange={(e) => setNewCustomer(e.target.value)}
@@ -169,7 +363,7 @@ export function QuoteFormPage() {
               <label>
                 <span className="label">상품 유형</span>
                 <select
-                  className="input"
+                  className={`input${mark("productType")}`}
                   value={form.productType}
                   onChange={(e) =>
                     update(
@@ -186,7 +380,7 @@ export function QuoteFormPage() {
               <label>
                 <span className="label">회선 규격</span>
                 <select
-                  className="input"
+                  className={`input${mark("specification")}`}
                   value={form.specification}
                   onChange={(e) => update("specification", e.target.value)}
                 >
@@ -200,7 +394,7 @@ export function QuoteFormPage() {
               <label>
                 <span className="label">회선 수</span>
                 <input
-                  className="input"
+                  className={`input${mark("circuitCount")}`}
                   type="number"
                   min="1"
                   value={form.circuitCount}
@@ -217,7 +411,7 @@ export function QuoteFormPage() {
               <label>
                 <span className="label">약정기간</span>
                 <select
-                  className="input"
+                  className={`input${mark("contractMonths")}`}
                   value={form.contractMonths}
                   onChange={(e) =>
                     update("contractMonths", Number(e.target.value))
@@ -288,14 +482,14 @@ export function QuoteFormPage() {
             <label className="mt-4 block">
               <span className="label">메모</span>
               <textarea
-                className="input"
+                className="input h-auto py-2"
                 rows={3}
                 value={form.memo}
                 onChange={(e) => update("memo", e.target.value)}
               />
             </label>
           </section>
-          <button onClick={save} className="btn-primary">
+          <button onClick={() => save()} className="btn-primary">
             {existing ? "수정 저장" : "견적 저장"}
           </button>
         </div>
