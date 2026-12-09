@@ -105,12 +105,28 @@ export interface SettlementReview {
   memo: string;
   updatedAt: string;
 }
+export type TechReplyResult = "가능" | "조건부가능" | "불가";
+/** 견적 요청 건을 기술팀에 넘겨 구성 가능 여부와 투자비를 받아 오는 요청 */
+export interface TechRequest {
+  id: string;
+  quoteId: string;
+  requestedAt: string;
+  /** 회신 희망일 */
+  dueDate: string;
+  delivery: "미발송" | "메일 창";
+  status: "요청" | "회신";
+  repliedAt?: string;
+  result?: TechReplyResult;
+  investmentCost?: number;
+  condition?: string;
+}
 export interface AppData {
   customers: Customer[];
   quotes: Quote[];
   circuits: Circuit[];
   targetMargin: number;
   settlementReviews?: SettlementReview[];
+  techRequests?: TechRequest[];
 }
 export const IN_PROGRESS_STATUSES: QuoteStatus[] = [
   "견적요청",

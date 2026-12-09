@@ -6,6 +6,7 @@ import { won } from "../components/MoneyInput";
 import { Badge } from "../components/Badge";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { ProfitSummary } from "../components/ProfitSummary";
+import { TechRequestPanel } from "../components/TechRequestPanel";
 import { createCircuitsFromWonQuote } from "../lib/workflows";
 import { changeQuoteStatus } from "../lib/quoteManagement";
 export function QuoteDetailPage() {
@@ -213,6 +214,7 @@ export function QuoteDetailPage() {
           targetMargin={data.targetMargin}
         />
       </div>
+      <TechRequestPanel quote={quote} customerName={customer?.name ?? ""} />
       <ConfirmDialog
         open={confirm}
         title="견적을 삭제할까요?"

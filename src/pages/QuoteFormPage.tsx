@@ -11,6 +11,8 @@ import {
 } from "../types";
 import { MoneyInput } from "../components/MoneyInput";
 import { ProfitSummary } from "../components/ProfitSummary";
+import { createTechRequest } from "../lib/techRequest";
+import { changeQuoteStatus } from "../lib/quoteManagement";
 
 export function QuoteFormPage() {
   const { data, dispatch, today } = useApp();
@@ -80,11 +82,28 @@ export function QuoteFormPage() {
         createdAt: today,
       };
     }
-    dispatch({
-      type: "upsertQuote",
-      quote: { ...form, customerId, updatedAt: today },
-      customer,
-    });
+    let saved: Quote = { ...form, customerId, updatedAt: today };
+    // 새 견적 요청이면 기술팀 투자비 요청을 함께 만들고 기술검토 단계로 넘긴다.
+    const techRequest =
+      !existing && saved.status === "견적요청"
+        ? createTechRequest(
+            saved,
+            data.techRequests ?? [],
+            today,
+            crypto.randomUUID(),
+          )
+        : null;
+    if (techRequest)
+      saved = changeQuoteStatus(
+        saved,
+        "기술검토",
+        "투자비 요청 자동 생성",
+        "LineFlow",
+        today,
+      );
+    dispatch({ type: "upsertQuote", quote: saved, customer });
+    if (techRequest)
+      dispatch({ type: "upsertTechRequest", request: techRequest });
     navigate(`/quotes/${form.id}`);
   };
   const field = (label: string, key: keyof Quote, type = "text") => (

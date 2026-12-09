@@ -13,6 +13,7 @@ import type {
   Customer,
   Quote,
   SettlementReview,
+  TechRequest,
 } from "../types";
 import { getTodayLocal } from "../lib/date";
 import { loadData, saveData } from "../lib/storage";
@@ -22,6 +23,7 @@ type Action =
   | { type: "upsertQuote"; quote: Quote; customer?: Customer }
   | { type: "upsertCircuit"; circuit: Circuit }
   | { type: "upsertSettlementReview"; review: SettlementReview }
+  | { type: "upsertTechRequest"; request: TechRequest }
   | { type: "deleteQuote"; id: string }
   | { type: "targetMargin"; value: number };
 function reducer(state: AppData, action: Action): AppData {
@@ -52,7 +54,23 @@ function reducer(state: AppData, action: Action): AppData {
       ],
     };
   if (action.type === "deleteQuote")
-    return { ...state, quotes: state.quotes.filter((q) => q.id !== action.id) };
+    return {
+      ...state,
+      quotes: state.quotes.filter((q) => q.id !== action.id),
+      techRequests: (state.techRequests ?? []).filter(
+        (request) => request.quoteId !== action.id,
+      ),
+    };
+  if (action.type === "upsertTechRequest")
+    return {
+      ...state,
+      techRequests: [
+        ...(state.techRequests ?? []).filter(
+          (request) => request.id !== action.request.id,
+        ),
+        action.request,
+      ],
+    };
   const quotes = state.quotes.some((q) => q.id === action.quote.id)
     ? state.quotes.map((q) => (q.id === action.quote.id ? action.quote : q))
     : [action.quote, ...state.quotes];

@@ -21,7 +21,11 @@ export function loadData(storage: StorageLike, today: string) {
     )
       throw new Error("invalid");
     return {
-      data: { ...data, settlementReviews: data.settlementReviews ?? [] },
+      data: {
+        ...data,
+        settlementReviews: data.settlementReviews ?? [],
+        techRequests: data.techRequests ?? [],
+      },
       recovered: false,
     };
   } catch {
