@@ -4,9 +4,18 @@ import { IN_PROGRESS_STATUSES } from "../types";
 import { getContractStatus, isOverdueFollowUp } from "../lib/date";
 import { Badge } from "../components/Badge";
 import { won } from "../components/MoneyInput";
+import { listTechRequests } from "../lib/techRequest";
+import { useLoadedRevenue } from "../lib/revenueStore";
 export function DashboardPage() {
   const { data, today } = useApp();
   const navigate = useNavigate();
+  const loadedRevenue = useLoadedRevenue();
+  const techCounts = listTechRequests(
+    data.techRequests ?? [],
+    data.quotes,
+    data.customers,
+    today,
+  ).counts;
   const activeQuotes = data.quotes.filter((q) =>
     IN_PROGRESS_STATUSES.includes(q.status),
   );
@@ -63,27 +72,32 @@ export function DashboardPage() {
   const coreAreas = [
     {
       number: "01",
-      title: "영업·견적",
-      description: "영업기회부터 견적 제출과 후속 활동을 관리합니다.",
-      menus: "견적 관리 · 영업 파이프라인 · 영업 추적",
-      value: `${activeQuotes.length}건 진행 중`,
-      action: () => navigate("/quotes?quick=active"),
+      title: "견적 요청 → 기술팀 전달",
+      description:
+        "견적 요청을 저장하면 투자비 요청이 자동으로 만들어지고, 회신 투자비가 손익에 반영됩니다.",
+      menus: "견적 관리 · 기술팀 요청 현황 · 손익 계산",
+      value: `회신 대기 ${techCounts.waiting}건 · 지연 ${techCounts.overdue}건`,
+      action: () => navigate("/tech-requests"),
     },
     {
       number: "02",
-      title: "회선·계약",
-      description: "개통 회선의 약정 만료와 재약정 대응을 관리합니다.",
-      menus: "회선 및 계약 관리 · 기술심사 관리",
+      title: "계약관리",
+      description:
+        "수주한 견적을 회선으로 전환하고 약정 만료와 재약정 대응을 관리합니다.",
+      menus: "회선 및 계약 관리 · 영업 추적",
       value: `${expiring.length}회선 만료 위험`,
       action: () => navigate("/circuits"),
     },
     {
       number: "03",
-      title: "수익·정산",
-      description: "수주 결과와 견적 손익, 월별 예상 정산을 검증합니다.",
-      menus: "수주·실주 분석 · 손익 계산 · 정산 예정 관리 · 데이터 관리",
-      value: `${data.circuits.filter((c) => c.status === "사용중").length}회선 예상 정산`,
-      action: () => navigate("/settlements"),
+      title: "자동정산",
+      description:
+        "회선별 매출 파일을 올리면 전용회선·인터넷전용선의 매출, 임차비, 마진을 자동으로 합산합니다.",
+      menus: "매출 파일 자동정산 · 정산 예정 관리",
+      value: loadedRevenue
+        ? `${loadedRevenue.result.lines.length.toLocaleString()}회선 합산됨`
+        : "매출 파일을 올려 시작",
+      action: () => navigate("/revenue"),
     },
   ];
   return (
