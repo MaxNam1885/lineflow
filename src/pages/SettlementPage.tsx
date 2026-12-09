@@ -42,7 +42,7 @@ export function SettlementPage() {
           />
         </label>
       </div>
-      <section className="mt-6 grid grid-cols-6 gap-3">
+      <section className="stagger mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {[
           ["예상 매출", won(plan.summary.expectedRevenue)],
           ["예상 원가", won(plan.summary.expectedCost)],

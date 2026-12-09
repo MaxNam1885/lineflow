@@ -56,7 +56,7 @@ export function CircuitsPage() {
           ),
         )}
       </div>
-      <section className="mt-5 grid grid-cols-6 gap-3">
+      <section className="stagger mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         {[
           ["관리 회선", `${risk.managed}회선`],
           ["30일 이내", `${risk.within30}회선`],

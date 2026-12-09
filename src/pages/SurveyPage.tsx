@@ -82,7 +82,7 @@ export function SurveyPage() {
             className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm"
           >
             <Badge tone={tones[item]}>{labels[item]}</Badge>
-            <p className="mt-3 text-3xl font-bold text-navy">
+            <p className="mt-3 font-serif text-3xl font-bold text-navy">
               {summary.statusCounts[item]}건
             </p>
           </div>

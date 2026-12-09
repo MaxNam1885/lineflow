@@ -4,6 +4,7 @@ import { IN_PROGRESS_STATUSES } from "../types";
 import { getContractStatus, isOverdueFollowUp } from "../lib/date";
 import { Badge } from "../components/Badge";
 import { won } from "../components/MoneyInput";
+import { CountUp } from "../components/CountUp";
 import { listTechRequests } from "../lib/techRequest";
 import { useLoadedRevenue } from "../lib/revenueStore";
 export function DashboardPage() {
@@ -40,19 +41,22 @@ export function DashboardPage() {
   const cards = [
     {
       label: "진행 중 견적",
-      value: `${activeQuotes.length}건`,
+      count: activeQuotes.length,
+      unit: "건",
       sub: `예상 총매출 ${won(activeQuotes.reduce((sum, q) => sum + q.monthlyPrice * q.circuitCount * q.contractMonths, 0))}`,
       action: () => navigate("/quotes?quick=active"),
     },
     {
       label: "추적 지연 견적",
-      value: `${overdue.length}건`,
+      count: overdue.length,
+      unit: "건",
       sub: "다음 추적 예정일이 지난 견적",
       action: () => navigate("/quotes?quick=overdue"),
     },
     {
       label: "90일 이내 약정 만료",
-      value: `${expiring.length}회선`,
+      count: expiring.length,
+      unit: "회선",
       sub: `월 회선료 ${won(expiring.reduce((sum, c) => sum + c.monthlyPrice, 0))}`,
       action: () =>
         document
@@ -61,7 +65,8 @@ export function DashboardPage() {
     },
     {
       label: "무약정 회선",
-      value: `${uncontracted.length}회선`,
+      count: uncontracted.length,
+      unit: "회선",
       sub: `월 회선료 ${won(uncontracted.reduce((sum, c) => sum + c.monthlyPrice, 0))}`,
       action: () =>
         document
@@ -113,12 +118,12 @@ export function DashboardPage() {
           + 신규 견적 등록
         </button>
       </div>
-      <section className="grid gap-3 lg:grid-cols-3">
+      <section className="stagger grid gap-3 lg:grid-cols-3">
         {coreAreas.map((area) => (
           <button
             key={area.number}
             onClick={area.action}
-            className="surface-card border-l-4 border-l-signal p-5 text-left hover:border-cyan-400"
+            className="surface-card lift border-l-4 border-l-signal p-5 text-left"
           >
             <div className="flex items-center justify-between">
               <p className="section-label">{area.number} 핵심 기능</p>
@@ -135,24 +140,27 @@ export function DashboardPage() {
           </button>
         ))}
       </section>
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="stagger grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((card) => (
           <button
             key={card.label}
             onClick={card.action}
-            className="surface-card min-h-36 p-5 text-left hover:border-cyan-400"
+            className="surface-card lift min-h-36 p-5 text-left"
           >
             <p className="text-xs font-semibold tracking-wide text-slate-500">
               {card.label}
             </p>
-            <p className="mt-3 text-3xl font-semibold tracking-tight text-navy tabular-nums">
-              {card.value}
+            <p className="mt-3 font-serif text-3xl font-bold tracking-tight text-navy tabular-nums">
+              <CountUp value={card.count} />
+              <span className="ml-1 text-lg font-semibold text-slate-500">
+                {card.unit}
+              </span>
             </p>
             <p className="mt-3 text-xs leading-5 text-slate-500">{card.sub}</p>
           </button>
         ))}
       </section>
-      <section className="grid grid-cols-2 gap-4">
+      <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <div className="surface-card overflow-hidden p-5">
           <div className="mb-4 flex items-center justify-between">
             <h4 className="font-bold">추적 지연 견적</h4>
@@ -246,12 +254,12 @@ export function DashboardPage() {
       </section>
       <section className="surface-card p-5">
         <h4 className="font-bold">상태별 견적 건수</h4>
-        <div className="mt-5 grid grid-cols-7 gap-4">
+        <div className="mt-5 grid grid-cols-4 gap-4 sm:grid-cols-7">
           {Object.entries(quoteCounts).map(([status, count]) => (
             <div key={status}>
               <div className="flex h-28 items-end">
                 <div
-                  className="w-full rounded-t bg-gradient-to-t from-signal to-cyan-400"
+                  className="bar-grow w-full rounded-t bg-gradient-to-t from-steel-700 to-steel-400"
                   style={{ height: `${Math.max(15, count * 28)}%` }}
                 />
               </div>

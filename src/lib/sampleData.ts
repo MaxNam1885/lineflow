@@ -48,7 +48,8 @@ export function createSampleData(today: string): AppData {
     investmentCost:
       index === 7 ? 0 : index === 5 ? 8000000 : 1000000 + index * 450000,
     status,
-    quoteDate: addDays(today, -30 - index * 3),
+    // 견적 유효기간(4주) 안에 들어오도록 최근 날짜로 둔다.
+    quoteDate: addDays(today, -2 - index * 2),
     lastContactDate: addDays(today, -index - 2),
     nextFollowUpDate:
       index < 4

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useApp } from "../context/AppContext";
 import { Badge } from "../components/Badge";
 import { won } from "../components/MoneyInput";
+import { CountUp } from "../components/CountUp";
 import { listTechRequests } from "../lib/techRequest";
 
 export function TechRequestsPage() {
@@ -33,15 +34,22 @@ export function TechRequestsPage() {
           + 신규 견적 요청 등록
         </button>
       </div>
-      <section className="mt-6 grid grid-cols-3 gap-3">
-        {[
-          ["회신 지연", `${view.counts.overdue}건`],
-          ["회신 대기", `${view.counts.waiting}건`],
-          ["회신 완료", `${view.counts.replied}건`],
-        ].map(([label, value]) => (
-          <div key={label} className="surface-card p-4">
-            <p className="text-xs text-slate-500">{label}</p>
-            <p className="mt-2 text-lg font-bold tabular-nums">{value}</p>
+      <section className="stagger mt-6 grid grid-cols-3 gap-3">
+        {(
+          [
+            ["회신 지연", view.counts.overdue, "border-l-red-400"],
+            ["회신 대기", view.counts.waiting, "border-l-signal"],
+            ["회신 완료", view.counts.replied, "border-l-emerald-400"],
+          ] as const
+        ).map(([label, count, accent]) => (
+          <div key={label} className={`surface-card border-l-4 p-4 ${accent}`}>
+            <p className="kpi-label">{label}</p>
+            <p className="kpi-value mt-2">
+              <CountUp value={count} />
+              <span className="ml-1 text-sm font-semibold text-slate-500">
+                건
+              </span>
+            </p>
           </div>
         ))}
       </section>

@@ -105,23 +105,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         />
       )}
       <aside
-        className={`fixed inset-y-0 z-40 w-72 border-r border-slate-800 bg-navy text-slate-300 transition-transform md:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
+        className={`fixed inset-y-0 z-40 w-72 border-r border-steel-900 bg-gradient-to-b from-[#16305a] via-navy to-[#0a172d] text-steel-200 transition-transform duration-300 md:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
-        <div className="border-b border-slate-700 px-6 py-6">
-          <p className="text-[11px] font-semibold tracking-[.18em] text-cyan-300">
+        <div className="border-b border-white/10 px-6 py-6">
+          <p className="text-[11px] font-semibold tracking-[.22em] text-burgundy-300">
             B2B TELECOM
           </p>
-          <h1 className="mt-1 text-2xl font-bold text-white">LineFlow</h1>
-          <p className="mt-1 text-xs text-slate-400">
+          <h1 className="mt-1 text-[26px] font-bold tracking-tight text-white">
+            LineFlow
+          </h1>
+          <div className="mt-2 h-0.5 w-10 rounded bg-burgundy-500" />
+          <p className="mt-2 text-xs text-steel-300">
             통신 영업·회선 운영 관리
           </p>
         </div>
-        <nav className="h-[calc(100vh-156px)] overflow-y-auto p-3">
+        <nav className="nav-scroll h-[calc(100vh-250px)] overflow-y-auto p-3">
           <NavLink
             to="/"
             onClick={() => setMobileOpen(false)}
             className={({ isActive }) =>
-              `mb-3 flex items-center gap-3 rounded-md border px-4 py-3 text-sm font-semibold ${isActive ? "border-cyan-400/30 bg-slate-800 text-white" : "border-transparent hover:bg-slate-800 hover:text-white"}`
+              `mb-3 flex items-center gap-3 rounded-md border px-4 py-3 text-sm font-semibold transition-colors ${isActive ? "border-burgundy-400/50 bg-burgundy-700/40 text-white" : "border-transparent hover:bg-white/5 hover:text-white"}`
             }
           >
             <span>▦</span>
@@ -135,39 +138,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <section className="mb-2" key={group.id}>
                 <button
                   aria-expanded={isOpen}
-                  className={`flex w-full items-center gap-3 rounded-md border px-3 py-3 text-left ${containsActive ? "border-cyan-400/20 bg-slate-800/80" : "border-transparent hover:bg-slate-800"}`}
+                  className={`flex w-full items-center gap-3 rounded-md border px-3 py-3 text-left ${containsActive ? "border-white/10 bg-white/5" : "border-transparent hover:bg-white/5"}`}
                   onClick={() => toggleGroup(group.id)}
                 >
-                  <span className="flex h-7 w-7 items-center justify-center rounded bg-slate-700 text-xs font-bold text-cyan-200">
+                  <span
+                    className={`flex h-7 w-7 items-center justify-center rounded text-xs font-bold ${containsActive ? "bg-burgundy-600 text-white" : "bg-white/10 text-steel-200"}`}
+                  >
                     {group.number}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold text-white">
                       {group.label}
                     </span>
-                    <span className="mt-0.5 block truncate text-[11px] text-slate-400">
+                    <span className="mt-0.5 block truncate text-[11px] text-steel-300/80">
                       {group.description}
                     </span>
                   </span>
-                  <span className="text-xs text-slate-400">
+                  <span className="text-xs text-steel-300/80">
                     {isOpen ? "⌃" : "⌄"}
                   </span>
                 </button>
                 {isOpen && (
-                  <div className="ml-3 mt-1 border-l border-slate-700 pl-2">
+                  <div className="page-enter ml-3 mt-1 border-l border-white/10 pl-2">
                     {group.items.map((item) => (
                       <NavLink
                         key={item.to}
                         to={item.to}
                         onClick={() => setMobileOpen(false)}
                         className={({ isActive }) =>
-                          `mb-0.5 block rounded-md px-3 py-2.5 ${isActive ? "bg-cyan-400/10 text-cyan-200" : "text-slate-400 hover:bg-slate-800 hover:text-white"}`
+                          `mb-0.5 block rounded-md border-l-2 px-3 py-2.5 transition-all duration-200 ${isActive ? "border-burgundy-400 bg-burgundy-700/35 text-white" : "border-transparent text-steel-200/80 hover:translate-x-0.5 hover:bg-white/5 hover:text-white"}`
                         }
                       >
                         <span className="block text-sm font-medium">
                           {item.label}
                         </span>
-                        <span className="mt-0.5 block text-[11px] text-slate-500">
+                        <span className="mt-0.5 block text-[11px] text-steel-300/60">
                           {item.description}
                         </span>
                       </NavLink>
@@ -178,7 +183,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             );
           })}
         </nav>
-        <div className="absolute inset-x-4 bottom-5 rounded-md border border-slate-700 bg-slate-900/40 p-3 text-xs leading-5 text-slate-400">
+        <div className="absolute inset-x-4 bottom-5 rounded-md border border-white/10 bg-black/20 p-3 text-xs leading-5 text-steel-300/80">
           가상 데이터 기반 교육용 MVP
           <br />
           VAT 별도 · 실제 계약 데이터 미사용
@@ -209,12 +214,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             오늘 · {today}
           </div>
         </header>
-        {notice && (
-          <div className="mx-4 mt-5 rounded-md border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm text-cyan-900 sm:mx-8">
-            {notice}
-          </div>
-        )}
-        <div className="p-4 sm:p-8">{children}</div>
+        {notice && <div className="notice mx-4 mt-5 sm:mx-8">{notice}</div>}
+        {/* 화면이 바뀔 때마다 내용이 아래에서 떠오르며 나타난다 */}
+        <div key={pathname} className="page-enter p-4 sm:p-8">
+          {children}
+        </div>
       </main>
     </div>
   );

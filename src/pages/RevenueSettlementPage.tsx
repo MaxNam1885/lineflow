@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useApp } from "../context/AppContext";
 import { won } from "../components/MoneyInput";
 import { Badge } from "../components/Badge";
+import { CountUp } from "../components/CountUp";
 import {
   filterRevenue,
   parseRevenueTable,
@@ -28,6 +29,11 @@ function GroupTable({
   label: string;
   groups: RevenueGroup[];
 }) {
+  // 가장 큰 매출을 기준으로 각 줄의 막대 길이를 정한다.
+  const largest = Math.max(
+    1,
+    ...groups.map((group) => Math.abs(group.revenue)),
+  );
   return (
     <table className="data-table min-w-[720px]">
       <thead>
@@ -43,7 +49,17 @@ function GroupTable({
       <tbody>
         {groups.map((group) => (
           <tr key={group.key}>
-            <td className="font-semibold">{group.key}</td>
+            <td className="min-w-[180px]">
+              <p className="font-semibold">{group.key}</p>
+              <div className="share-track mt-1.5">
+                <div
+                  className={`share-fill ${group.margin < 0 ? "is-negative" : ""}`}
+                  style={{
+                    width: `${Math.max(2, (Math.abs(group.revenue) / largest) * 100)}%`,
+                  }}
+                />
+              </div>
+            </td>
             <td className="text-right">{group.count.toLocaleString()}</td>
             <td className="text-right">{won(group.revenue)}</td>
             <td className="text-right">{won(group.leaseCost)}</td>
@@ -202,7 +218,7 @@ export function RevenueSettlementPage() {
         </div>
       </div>
 
-      <div className="mt-4 rounded-md border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm text-cyan-900">
+      <div className="notice mt-4">
         올린 파일은 이 브라우저 안에서만 계산합니다. 서버로 보내거나 저장하지
         않으며, 새로고침하면 지워집니다.
       </div>
@@ -213,6 +229,7 @@ export function RevenueSettlementPage() {
         >
           파일을 읽는 중입니다. 수만 줄짜리 파일은 20초쯤 걸립니다. 그동안 다른
           메뉴를 써도 됩니다.
+          <div className="progress-indeterminate mt-3" />
         </div>
       )}
       {error && (
@@ -262,28 +279,53 @@ export function RevenueSettlementPage() {
             )}
           </p>
 
-          <section className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3">
-            {[
-              ["대상 회선", `${summary.total.count.toLocaleString()}회선`],
-              ["매출", won(summary.total.revenue)],
-              ["임차비", won(summary.total.leaseCost)],
+          <section
+            key={loaded.fileName}
+            className="stagger mt-4 grid grid-cols-2 gap-3 md:grid-cols-3"
+          >
+            {(
               [
-                `마진 (마진율 ${rate(summary.total.marginRate)})`,
-                won(summary.total.margin),
-              ],
-              [
-                "역마진 회선 (임차비 > 금액)",
-                `${summary.negativeMarginCount.toLocaleString()}회선`,
-              ],
-              [
-                "확인 필요 (자료 문제)",
-                `${summary.issueCount.toLocaleString()}회선`,
-              ],
-            ].map(([label, value]) => (
-              <div key={label} className="surface-card p-4">
-                <p className="text-xs text-slate-500">{label}</p>
-                <p className="mt-2 whitespace-nowrap text-lg font-bold tabular-nums">
-                  {value}
+                ["대상 회선", summary.total.count, "회선", "border-l-signal"],
+                ["매출", summary.total.revenue, "원", "border-l-signal"],
+                ["임차비", summary.total.leaseCost, "원", "border-l-slate-300"],
+                [
+                  `마진 (마진율 ${rate(summary.total.marginRate)})`,
+                  summary.total.margin,
+                  "원",
+                  summary.total.margin < 0
+                    ? "border-l-red-400"
+                    : "border-l-emerald-400",
+                ],
+                [
+                  "역마진 회선 (임차비 > 금액)",
+                  summary.negativeMarginCount,
+                  "회선",
+                  summary.negativeMarginCount
+                    ? "border-l-red-400"
+                    : "border-l-slate-300",
+                ],
+                [
+                  "확인 필요 (자료 문제)",
+                  summary.issueCount,
+                  "회선",
+                  summary.issueCount
+                    ? "border-l-orange-400"
+                    : "border-l-slate-300",
+                ],
+              ] as const
+            ).map(([label, value, unit, accent]) => (
+              <div
+                key={label}
+                className={`surface-card border-l-4 p-4 ${accent}`}
+              >
+                <p className="kpi-label">{label}</p>
+                <p
+                  className={`kpi-value mt-2 whitespace-nowrap ${value < 0 ? "text-red-600" : ""}`}
+                >
+                  <CountUp value={value} />
+                  <span className="ml-0.5 text-sm font-semibold text-slate-500">
+                    {unit}
+                  </span>
                 </p>
               </div>
             ))}

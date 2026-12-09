@@ -31,7 +31,9 @@ export function CustomerDetailPage() {
       <section className="grid grid-cols-3 gap-4">
         <div className="rounded-lg border bg-white p-5">
           <p className="text-sm text-slate-500">사용 중 회선</p>
-          <p className="mt-2 text-3xl font-bold">{active.length}회선</p>
+          <p className="mt-2 font-serif text-3xl font-bold">
+            {active.length}회선
+          </p>
         </div>
         <div className="rounded-lg border bg-white p-5">
           <p className="text-sm text-slate-500">월 회선료 합계</p>

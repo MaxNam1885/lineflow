@@ -118,7 +118,7 @@ export function QuoteDetailPage() {
           ))}
         </select>
       </div>
-      <div className="grid grid-cols-[1fr_360px] gap-6">
+      <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
         <div className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
           <h4 className="font-bold">입력 정보</h4>
           <dl className="mt-4 grid grid-cols-2 gap-x-8 gap-y-4 text-sm">

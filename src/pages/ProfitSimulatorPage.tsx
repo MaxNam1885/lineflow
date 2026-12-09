@@ -33,7 +33,7 @@ export function ProfitSimulatorPage() {
       <p className="mt-2 text-sm text-slate-500">
         저장하지 않고 조건을 바꿔 손익을 확인할 수 있습니다.
       </p>
-      <div className="mt-6 grid grid-cols-[1fr_360px] gap-6">
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
         <div className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
           <label className="label">기존 견적 불러오기</label>
           <select
