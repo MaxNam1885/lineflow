@@ -64,7 +64,8 @@ export function createSampleRevenueTable(month: string): unknown[][] {
       회선번호: `V${month.replace("-", "")}-${String(index + 1).padStart(4, "0")}`,
       납입자명: customer,
       이용자명: customer,
-      회선구분: "일반",
+      회선구분:
+        index % 8 === 3 ? "코아" : index % 8 === 7 ? "선로설비" : "일반",
       기업구분: "2.기업",
       상위국: `가상국사${(index % 6) + 1}`,
       하위국: `${customer} ${(index % 4) + 1}센터`,
@@ -74,6 +75,8 @@ export function createSampleRevenueTable(month: string): unknown[][] {
     const spec = index % SPECS.length;
     const amount = PRICES[spec] + (index % 7) * 10000;
     const leased = index % 3 === 0;
+    // 일부 임차망 회선은 임차비가 금액보다 크다(역마진).
+    const costRate = index % 12 === 9 ? 1.6 : 0.45;
     push({
       ...base(index),
       매출구분: index % 6 === 5 ? "인터넷전용선" : "전용회선",
@@ -81,7 +84,7 @@ export function createSampleRevenueTable(month: string): unknown[][] {
       회선매출: amount,
       금액: amount,
       임차구분: leased ? "임차망" : "자가망",
-      임차비: leased ? Math.round(amount * 0.45) : 0,
+      임차비: leased ? Math.round(amount * costRate) : 0,
     });
   }
   // 확인이 필요한 줄: 실제 파일에서 나오는 유형을 하나씩 넣는다.

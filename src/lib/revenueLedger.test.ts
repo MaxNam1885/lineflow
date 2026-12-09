@@ -20,6 +20,7 @@ const HEADER = [
   "납부자번호",
   "회선번호",
   "금액",
+  "회선구분",
   "상위국",
   "하위국",
   "회선규격",
@@ -40,6 +41,7 @@ const row = (over: Record<string, unknown> = {}) => {
     납부자번호: 50000001,
     회선번호: "T-0001",
     금액: 1000000,
+    회선구분: "일반",
     상위국: "가상국사A",
     하위국: "가상고객A",
     회선규격: "1G",
@@ -130,7 +132,7 @@ describe("매출 파일 읽기", () => {
     expect(line.issues).toEqual([]);
   });
 
-  it("확인이 필요한 줄에 사유를 붙인다", () => {
+  it("자료에 문제가 있는 줄에만 확인 필요 사유를 붙인다", () => {
     const lines = parseRevenueTable([
       HEADER,
       row({ 금액: "미정" }),
@@ -146,8 +148,47 @@ describe("매출 파일 읽기", () => {
       ["회선매출과 금액 불일치"],
       ["임차구분 미기재"],
       ["임차망인데 임차비 없음"],
-      ["임차비가 금액보다 큼"],
+      [],
     ]);
+  });
+
+  it("임차비가 금액보다 크면 오류가 아니라 역마진 회선으로 표시한다", () => {
+    const lines = parseRevenueTable([
+      HEADER,
+      row({ 임차구분: "임차망", 임차비: 1500000 }),
+      row({ 금액: 0, 회선매출: 0, 임차구분: "임차망", 임차비: 200000 }),
+      row({ 임차구분: "임차망", 임차비: 1000000 }),
+      row({ 임차구분: "임차망", 임차비: 400000 }),
+      row({ 금액: -300000, 회선매출: -300000 }),
+      row({ 금액: "미정", 임차구분: "임차망", 임차비: 400000 }),
+    ]).lines;
+    expect(lines.map((line) => line.negativeMargin)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("코아와 선로설비는 다크파이버로 묶는다", () => {
+    const lines = parseRevenueTable([
+      HEADER,
+      row({ 회선구분: "일반" }),
+      row({ 회선구분: "코아" }),
+      row({ 회선구분: "선로설비" }),
+      row({ 회선구분: "상호접속" }),
+      row({ 회선구분: null }),
+    ]).lines;
+    expect(lines.map((line) => line.serviceGroup)).toEqual([
+      "일반 회선",
+      "다크파이버",
+      "다크파이버",
+      "상호접속",
+      "미기재",
+    ]);
+    expect(lines[1].circuitClass).toBe("코아");
   });
 });
 
@@ -205,12 +246,40 @@ describe("매출 합산", () => {
     expect(summary.total.marginRate).toBeNull();
   });
 
-  it("담당자, 부서, 상품, 확인 필요, 검색어로 거른다", () => {
+  it("역마진 회선을 세고, 적자가 큰 고객사부터 돌려준다", () => {
+    const summary = summarizeRevenue(
+      parseRevenueTable([
+        HEADER,
+        row({ 고객사: "가", 임차구분: "임차망", 임차비: 1200000 }),
+        row({ 고객사: "나", 임차구분: "임차망", 임차비: 3000000 }),
+        row({ 고객사: "나", 임차구분: "임차망", 임차비: 400000 }),
+        row({ 고객사: "다", 회선구분: "코아" }),
+      ]).lines,
+    );
+    expect(summary.negativeMarginCount).toBe(2);
+    expect(
+      summary.negativeMargins.map((g) => [g.key, g.count, g.margin]),
+    ).toEqual([
+      ["나", 1, -2000000],
+      ["가", 1, -200000],
+    ]);
+    expect(summary.byServiceGroup.map((g) => [g.key, g.count])).toEqual([
+      ["일반 회선", 3],
+      ["다크파이버", 1],
+    ]);
+  });
+
+  it("담당자, 부서, 상품, 회선구분, 역마진, 확인 필요, 검색어로 거른다", () => {
     expect(filterRevenue(lines, { owner: "담당자B" })).toHaveLength(1);
     expect(filterRevenue(lines, { kind: "전용회선" })).toHaveLength(3);
     expect(filterRevenue(lines, { issuesOnly: true })).toHaveLength(1);
     expect(filterRevenue(lines, { search: "푸른" })).toHaveLength(2);
     expect(filterRevenue(lines, { department: "없는부서" })).toHaveLength(0);
+    expect(filterRevenue(lines, { serviceGroup: "일반 회선" })).toHaveLength(4);
+    expect(filterRevenue(lines, { serviceGroup: "다크파이버" })).toHaveLength(
+      0,
+    );
+    expect(filterRevenue(lines, { negativeOnly: true })).toHaveLength(0);
   });
 });
 
@@ -222,7 +291,10 @@ describe("가상 매출 파일", () => {
     expect(result.excluded.AMI).toBeGreaterThan(0);
     expect(result.excluded.배전지능화).toBeGreaterThan(0);
     expect(result.lines.every((line) => line.month === "2026-11")).toBe(true);
-    expect(summarizeRevenue(result.lines).issueCount).toBeGreaterThanOrEqual(4);
+    const summary = summarizeRevenue(result.lines);
+    expect(summary.issueCount).toBeGreaterThanOrEqual(4);
+    expect(summary.negativeMarginCount).toBeGreaterThanOrEqual(3);
+    expect(summary.byServiceGroup.map((g) => g.key)).toContain("다크파이버");
   });
 
   it("같은 달이면 항상 같은 내용을 만든다", () => {

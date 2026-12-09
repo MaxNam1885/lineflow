@@ -14,7 +14,7 @@ import { createSampleRevenueTable } from "../lib/revenueSample";
 import { setLoadedRevenue, useLoadedRevenue } from "../lib/revenueStore";
 
 const PAGE_SIZE = 100;
-type View = "customer" | "owner" | "lines";
+type View = "customer" | "owner" | "negative" | "lines";
 
 const rate = (value: number | null) =>
   value === null ? "-" : `${value.toFixed(1)}%`;
@@ -69,6 +69,8 @@ export function RevenueSettlementPage() {
   const [owner, setOwner] = useState("");
   const [department, setDepartment] = useState("");
   const [kind, setKind] = useState("");
+  const [serviceGroup, setServiceGroup] = useState("");
+  const [negativeOnly, setNegativeOnly] = useState(false);
   const [issuesOnly, setIssuesOnly] = useState(false);
   const [search, setSearch] = useState("");
   const [shown, setShown] = useState(PAGE_SIZE);
@@ -96,6 +98,8 @@ export function RevenueSettlementPage() {
     setOwner("");
     setDepartment("");
     setKind("");
+    setServiceGroup("");
+    setNegativeOnly(false);
     setIssuesOnly(false);
     setSearch("");
     setLoadedRevenue({ fileName, synthetic, result });
@@ -118,10 +122,36 @@ export function RevenueSettlementPage() {
 
   const lines = loaded?.result.lines ?? [];
   const filtered = useMemo(
-    () => filterRevenue(lines, { owner, department, kind, issuesOnly, search }),
-    [lines, owner, department, kind, issuesOnly, search],
+    () =>
+      filterRevenue(lines, {
+        owner,
+        department,
+        kind,
+        serviceGroup,
+        negativeOnly,
+        issuesOnly,
+        search,
+      }),
+    [
+      lines,
+      owner,
+      department,
+      kind,
+      serviceGroup,
+      negativeOnly,
+      issuesOnly,
+      search,
+    ],
   );
   const summary = useMemo(() => summarizeRevenue(filtered), [filtered]);
+  // 역마진만 볼 때는 적자가 큰 회선부터 보여 준다.
+  const listed = useMemo(
+    () =>
+      negativeOnly
+        ? [...filtered].sort((a, b) => a.margin - b.margin)
+        : filtered,
+    [filtered, negativeOnly],
+  );
   const months = uniqueSorted(lines.map((line) => line.month));
   const excluded = Object.entries(loaded?.result.excluded ?? {});
   const excludedCount = excluded.reduce((sum, [, count]) => sum + count, 0);
@@ -237,9 +267,18 @@ export function RevenueSettlementPage() {
               ["대상 회선", `${summary.total.count.toLocaleString()}회선`],
               ["매출", won(summary.total.revenue)],
               ["임차비", won(summary.total.leaseCost)],
-              ["마진", won(summary.total.margin)],
-              ["마진율", rate(summary.total.marginRate)],
-              ["확인 필요", `${summary.issueCount.toLocaleString()}회선`],
+              [
+                `마진 (마진율 ${rate(summary.total.marginRate)})`,
+                won(summary.total.margin),
+              ],
+              [
+                "역마진 회선 (임차비 > 금액)",
+                `${summary.negativeMarginCount.toLocaleString()}회선`,
+              ],
+              [
+                "확인 필요 (자료 문제)",
+                `${summary.issueCount.toLocaleString()}회선`,
+              ],
             ].map(([label, value]) => (
               <div key={label} className="surface-card p-4">
                 <p className="text-xs text-slate-500">{label}</p>
@@ -253,6 +292,12 @@ export function RevenueSettlementPage() {
           <section className="mt-3 grid gap-3">
             <div className="surface-card overflow-x-auto">
               <GroupTable label="상품" groups={summary.byKind} />
+            </div>
+            <div className="surface-card overflow-x-auto">
+              <GroupTable
+                label="회선구분 (다크파이버 = 코아·선로설비)"
+                groups={summary.byServiceGroup}
+              />
             </div>
             <div className="surface-card overflow-x-auto">
               <GroupTable label="자가망·임차망" groups={summary.byLease} />
@@ -294,6 +339,18 @@ export function RevenueSettlementPage() {
               <option>전용회선</option>
               <option>인터넷전용선</option>
             </select>
+            <select
+              aria-label="회선구분"
+              className="input w-52"
+              value={serviceGroup}
+              onChange={(event) => setServiceGroup(event.target.value)}
+            >
+              <option value="">전체 회선구분</option>
+              <option value="일반 회선">일반 회선</option>
+              <option value="다크파이버">다크파이버 (코아·선로설비)</option>
+              <option value="상호접속">상호접속</option>
+              <option value="미기재">미기재</option>
+            </select>
             <input
               aria-label="검색"
               className="input w-56"
@@ -304,6 +361,15 @@ export function RevenueSettlementPage() {
                 setShown(PAGE_SIZE);
               }}
             />
+            <button
+              className={`btn-secondary ${negativeOnly ? "border-red-500 text-red-700" : ""}`}
+              onClick={() => {
+                setNegativeOnly((value) => !value);
+                setShown(PAGE_SIZE);
+              }}
+            >
+              역마진만
+            </button>
             <button
               className={`btn-secondary ${issuesOnly ? "border-orange-500 text-orange-700" : ""}`}
               onClick={() => setIssuesOnly((value) => !value)}
@@ -317,6 +383,7 @@ export function RevenueSettlementPage() {
               [
                 ["customer", "고객사별"],
                 ["owner", "담당자별"],
+                ["negative", "역마진 고객사"],
                 ["lines", "회선 목록"],
               ] as const
             ).map(([id, label]) => (
@@ -339,6 +406,23 @@ export function RevenueSettlementPage() {
               <GroupTable label="고객사" groups={summary.byCustomer} />
             ) : view === "owner" ? (
               <GroupTable label="영업담당자" groups={summary.byOwner} />
+            ) : view === "negative" ? (
+              summary.negativeMargins.length === 0 ? (
+                <p className="p-8 text-center text-sm text-slate-500">
+                  임차비가 금액보다 큰 회선이 없습니다.
+                </p>
+              ) : (
+                <>
+                  <p className="border-b border-line px-4 py-3 text-sm text-slate-600">
+                    임차비가 금액보다 큰 회선만 고객사별로 모았습니다. 적자가 큰
+                    순서이며, 재협상이나 자가망 전환을 검토할 대상입니다.
+                  </p>
+                  <GroupTable
+                    label="고객사 (역마진 회선만)"
+                    groups={summary.negativeMargins}
+                  />
+                </>
+              )
             ) : (
               <>
                 <table className="data-table min-w-[1180px]">
@@ -351,11 +435,11 @@ export function RevenueSettlementPage() {
                       <th className="text-right">금액</th>
                       <th className="text-right">임차비</th>
                       <th className="text-right">마진</th>
-                      <th>확인 필요 사유</th>
+                      <th>역마진·확인 필요</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {filtered.slice(0, shown).map((line, index) => (
+                    {listed.slice(0, shown).map((line, index) => (
                       <tr key={`${line.circuitNumber}-${index}`}>
                         <td>
                           <p className="font-semibold">{line.customer}</p>
@@ -367,7 +451,7 @@ export function RevenueSettlementPage() {
                           {line.kind}
                           <br />
                           <span className="text-xs text-slate-500">
-                            {line.specification}
+                            {line.specification} · {line.circuitClass || "-"}
                           </span>
                         </td>
                         <td className="text-xs">
@@ -383,6 +467,9 @@ export function RevenueSettlementPage() {
                         </td>
                         <td>
                           <div className="space-y-1">
+                            {line.negativeMargin && (
+                              <Badge tone="red">역마진</Badge>
+                            )}
                             {line.issues.map((issue) => (
                               <Badge key={issue} tone="orange">
                                 {issue}
