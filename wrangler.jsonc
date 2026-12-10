@@ -17,6 +17,8 @@
       "database_id": "a8c2506c-1068-4e83-b56a-7660b584f891"
     }
   ],
+  // 요청 글을 읽는 AI (Cloudflare Workers AI)
+  "ai": { "binding": "AI" },
   // 공개 주소: 내 도메인의 하위 주소 하나만 쓴다.
   "workers_dev": false,
   "routes": [{ "pattern": "lineflow.nammax.date", "custom_domain": true }]

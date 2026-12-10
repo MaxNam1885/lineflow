@@ -153,6 +153,11 @@ export function parseQuoteRequest(
     if (contractMonths) fields.contractMonths = contractMonths;
   }
 
+  return summarizeFields(fields);
+}
+
+/** 뽑은 조건에서 찾은 항목과 빠진 항목의 이름을 정리한다. */
+export function summarizeFields(fields: RequestFields): ParsedRequest {
   const checklist: Array<[string, unknown]> = [
     ["고객사", fields.customerName],
     ["상품", fields.productType],
@@ -167,4 +172,17 @@ export function parseQuoteRequest(
     found: checklist.filter(([, value]) => value).map(([label]) => label),
     missing: checklist.filter(([, value]) => !value).map(([label]) => label),
   };
+}
+
+/** AI 가 뽑은 조건을 같은 모양으로 바꾼다. 고객사 이름이 목록에 있으면 그 고객사로 잇는다. */
+export function fromExtractedFields(
+  extracted: Omit<RequestFields, "customerId">,
+  customers: Array<{ id: string; name: string }>,
+): ParsedRequest {
+  const fields: RequestFields = { ...extracted };
+  const known = extracted.customerName
+    ? customers.find((customer) => customer.name === extracted.customerName)
+    : undefined;
+  if (known) fields.customerId = known.id;
+  return summarizeFields(fields);
 }

@@ -15,14 +15,19 @@ import { createTechRequest } from "../lib/techRequest";
 import { changeQuoteStatus } from "../lib/quoteManagement";
 import {
   REQUEST_EXAMPLE,
+  fromExtractedFields,
   parseQuoteRequest,
   type ParsedRequest,
 } from "../lib/requestParser";
+import { requestAiExtraction } from "../lib/aiClient";
 
 interface AutoFillResult {
   parsed: ParsedRequest;
   /** 찾았지만 선택 목록에 없어 채우지 못한 값 */
   notes: string[];
+  /** AI 가 짚은, 고객에게 되물을 것 */
+  questions: string[];
+  byAi: boolean;
 }
 
 export function QuoteFormPage() {
@@ -65,6 +70,8 @@ export function QuoteFormPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [requestText, setRequestText] = useState("");
   const [autoFill, setAutoFill] = useState<AutoFillResult | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState("");
   // 자동으로 채운 입력란: 테두리로 표시한다.
   const [filledKeys, setFilledKeys] = useState<Set<string>>(new Set());
   const update = <K extends keyof Quote>(key: K, value: Quote[K]) =>
@@ -126,9 +133,12 @@ export function QuoteFormPage() {
     return true;
   };
 
-  /** 요청 글에서 뽑은 조건을 양식에 채운다. alsoSave 이면 빠진 것이 없을 때 바로 저장한다. */
-  const applyRequest = (alsoSave: boolean) => {
-    const parsed = parseQuoteRequest(requestText, data.customers);
+  /** 뽑은 조건을 양식에 채운다. alsoSave 이면 빠진 것이 없을 때 바로 저장한다. */
+  const applyParsed = (
+    parsed: ParsedRequest,
+    alsoSave: boolean,
+    ai?: { questions: string[] },
+  ) => {
     const { fields } = parsed;
     const notes: string[] = [];
     // 찾았지만 선택 목록에 없어 채우지 못한 항목 이름
@@ -197,10 +207,34 @@ export function QuoteFormPage() {
         missing: [...parsed.missing, ...unfilled],
       },
       notes,
+      questions: ai?.questions ?? [],
+      byAi: Boolean(ai),
     });
     // 빠진 것이 하나라도 있으면 저장하지 않고 사람이 확인하게 둔다.
     if (alsoSave && parsed.missing.length === 0 && notes.length === 0)
       save(nextForm, nextNewCustomer);
+  };
+  const applyRequest = (alsoSave: boolean) => {
+    setAiError("");
+    applyParsed(parseQuoteRequest(requestText, data.customers), alsoSave);
+  };
+  /** AI 로 읽는다. AI 가 채운 것은 사람이 확인한 뒤에 저장하므로 바로 저장하지 않는다. */
+  const applyWithAi = async () => {
+    if (aiBusy) return;
+    setAiBusy(true);
+    setAiError("");
+    const result = await requestAiExtraction(
+      window.fetch.bind(window),
+      requestText,
+    );
+    setAiBusy(false);
+    if (!result.ok) {
+      setAiError(result.error);
+      return;
+    }
+    applyParsed(fromExtractedFields(result.fields, data.customers), false, {
+      questions: result.questions,
+    });
   };
 
   const field = (label: string, key: keyof Quote, type = "text") => (
@@ -260,6 +294,13 @@ export function QuoteFormPage() {
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
                   className="btn-primary"
+                  disabled={!requestText.trim() || aiBusy}
+                  onClick={applyWithAi}
+                >
+                  {aiBusy ? "AI가 읽는 중..." : "AI로 읽기"}
+                </button>
+                <button
+                  className="btn-secondary"
                   disabled={!requestText.trim()}
                   onClick={() => applyRequest(true)}
                 >
@@ -279,6 +320,20 @@ export function QuoteFormPage() {
                   예시 글 넣기
                 </button>
               </div>
+              <p className="mt-2 text-xs text-slate-500">
+                "AI로 읽기"는 풀어 쓴 문장도 읽습니다. 붙여 넣은 글이 AI 서버로
+                전송되니 실제 고객 정보는 넣지 마세요. AI가 채운 값은 틀릴 수
+                있어 바로 저장하지 않습니다.
+              </p>
+              {aiBusy && <div className="progress-indeterminate mt-3" />}
+              {aiError && (
+                <p
+                  role="alert"
+                  className="mt-3 text-sm font-semibold text-red-600"
+                >
+                  {aiError}
+                </p>
+              )}
               {autoFill && (
                 <div role="status" className="page-enter mt-4 text-sm">
                   {autoFill.parsed.found.length > 0 ? (
@@ -321,8 +376,25 @@ export function QuoteFormPage() {
                       {note}
                     </p>
                   ))}
-                  {(autoFill.parsed.missing.length > 0 ||
-                    autoFill.notes.length > 0) &&
+                  {autoFill.questions.length > 0 && (
+                    <div className="notice mt-3">
+                      <p className="font-semibold">고객에게 되물을 것</p>
+                      <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                        {autoFill.questions.map((question) => (
+                          <li key={question}>{question}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {autoFill.byAi && autoFill.parsed.found.length > 0 && (
+                    <p className="mt-2 text-slate-600">
+                      AI가 채웠습니다. 버건디 테두리 칸을 확인한 뒤 "견적
+                      저장"을 누르면 기술팀 요청이 만들어집니다.
+                    </p>
+                  )}
+                  {!autoFill.byAi &&
+                    (autoFill.parsed.missing.length > 0 ||
+                      autoFill.notes.length > 0) &&
                     autoFill.parsed.found.length > 0 && (
                       <p className="mt-2 text-slate-600">
                         빠진 항목이 있어 저장하지 않았습니다. 아래에서 확인한 뒤

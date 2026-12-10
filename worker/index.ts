@@ -3,6 +3,7 @@
  * /api/auth/* 는 가입·로그인, /api/data 는 로그인한 사람의 데이터만 읽고 쓴다.
  */
 import { handleApi, type StateStore } from "./api";
+import { handleAiExtract } from "./aiExtract";
 import {
   currentUser,
   handleAuth,
@@ -20,7 +21,13 @@ interface D1Statement {
 interface Env {
   DB: { prepare(query: string): D1Statement };
   ASSETS: { fetch(request: Request): Promise<Response> };
+  AI: { run(model: string, input: unknown): Promise<unknown> };
 }
+
+/** 요청 글을 읽는 모델. 가상 글 시험에서 가장 정확하고 빨랐다. */
+const AI_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+/** 한 사람이 하루에 AI 읽기를 쓸 수 있는 횟수 */
+const AI_DAILY_LIMIT = 30;
 
 function d1Store(env: Env, rowId: string): StateStore {
   return {
@@ -148,6 +155,25 @@ export default {
         return json({ error: "허용하지 않는 요청" }, 403);
       const user = await currentUser(request, auth, now);
       if (!user) return json({ error: "로그인이 필요합니다." }, 401);
+      if (pathname === "/api/ai/extract")
+        return await handleAiExtract(request, {
+          run: (messages) =>
+            env.AI.run(AI_MODEL, { messages, max_tokens: 600, temperature: 0 }),
+          takeQuota: async () => {
+            // 사람마다 하루 횟수를 센다. 한도 안일 때만 1 올라간다.
+            const result = await env.DB.prepare(
+              "INSERT INTO ai_usage (user_id, day, count) VALUES (?, ?, 1) " +
+                "ON CONFLICT(user_id, day) DO UPDATE SET count = count + 1 WHERE count < ?",
+            )
+              .bind(
+                user.id,
+                new Date().toISOString().slice(0, 10),
+                AI_DAILY_LIMIT,
+              )
+              .run();
+            return (result.meta?.changes ?? 0) === 1;
+          },
+        });
       return await handleApi(
         request,
         d1Store(env, `u:${user.id}`),
