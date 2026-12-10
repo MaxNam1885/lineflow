@@ -228,8 +228,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {syncStatus}
             </span>
             {user && (
-              <span className="hidden items-center gap-2 rounded-md border border-line bg-white px-3 py-1.5 text-xs text-slate-600 lg:inline-flex">
-                <span className="max-w-[180px] truncate" title={user}>
+              <span className="inline-flex items-center gap-2 rounded-md border border-line bg-white px-3 py-1.5 text-xs text-slate-600">
+                <span
+                  className="hidden max-w-[180px] truncate sm:inline"
+                  title={user}
+                >
                   {user}
                 </span>
                 <button

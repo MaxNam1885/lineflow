@@ -1,24 +1,25 @@
 /**
  * Cloudflare 진입점. /api/* 요청은 직접 처리하고, 나머지는 빌드한 화면 파일을 내보낸다.
- * /api/* 는 Cloudflare Access 로 로그인한 사람만 쓸 수 있고, 데이터는 사람마다 따로 저장한다.
+ * /api/auth/* 는 가입·로그인, /api/data 는 로그인한 사람의 데이터만 읽고 쓴다.
  */
-import { ownerIdFor, verifyAccessJwt } from "./access";
 import { handleApi, type StateStore } from "./api";
+import {
+  currentUser,
+  handleAuth,
+  isCrossSite,
+  type AuthStore,
+  type StoredUser,
+} from "./auth";
 
 // 쓰는 기능만 적은 최소 타입. Cloudflare 타입 묶음을 따로 설치하지 않기 위해서다.
 interface D1Statement {
   bind(...values: unknown[]): D1Statement;
   first<T>(): Promise<T | null>;
-  run(): Promise<unknown>;
+  run(): Promise<{ meta?: { changes?: number } }>;
 }
 interface Env {
   DB: { prepare(query: string): D1Statement };
   ASSETS: { fetch(request: Request): Promise<Response> };
-  /** 예: team-name.cloudflareaccess.com */
-  ACCESS_TEAM_DOMAIN?: string;
-  ACCESS_AUD?: string;
-  /** 내 컴퓨터에서 돌릴 때만 쓰는 가짜 사용자. ACCESS_TEAM_DOMAIN 이 비어 있을 때만 읽는다. */
-  DEV_USER_EMAIL?: string;
 }
 
 function d1Store(env: Env, rowId: string): StateStore {
@@ -42,34 +43,84 @@ function d1Store(env: Env, rowId: string): StateStore {
   };
 }
 
-// 팀 공개 열쇠는 자주 바뀌지 않는다. 한 시간 동안 다시 받지 않는다.
-const KEY_CACHE_MS = 60 * 60 * 1000;
-let cachedKeys: { keys: JsonWebKey[]; at: number; team: string } | null = null;
-
-async function fetchTeamKeys(teamDomain: string) {
-  if (
-    cachedKeys &&
-    cachedKeys.team === teamDomain &&
-    Date.now() - cachedKeys.at < KEY_CACHE_MS
-  )
-    return { keys: cachedKeys.keys };
-  const response = await fetch(`https://${teamDomain}/cdn-cgi/access/certs`);
-  if (!response.ok) throw new Error("열쇠 목록을 받지 못했습니다.");
-  const body = (await response.json()) as { keys?: JsonWebKey[] };
-  if (!Array.isArray(body.keys)) throw new Error("열쇠 목록 모양이 다릅니다.");
-  cachedKeys = { keys: body.keys, at: Date.now(), team: teamDomain };
-  return { keys: body.keys };
+interface UserRow {
+  id: string;
+  username: string;
+  password_hash: string;
+  failed_count: number;
+  locked_until: number;
 }
 
-async function signedInEmail(request: Request, env: Env) {
-  const teamDomain = env.ACCESS_TEAM_DOMAIN ?? "";
-  if (!teamDomain) return env.DEV_USER_EMAIL?.trim().toLowerCase() || null;
-  return verifyAccessJwt(request.headers.get("cf-access-jwt-assertion"), {
-    teamDomain,
-    audience: env.ACCESS_AUD ?? "",
-    now: () => Math.floor(Date.now() / 1000),
-    fetchKeys: () => fetchTeamKeys(teamDomain),
-  });
+function d1AuthStore(env: Env): AuthStore {
+  return {
+    async getUser(username) {
+      const row = await env.DB.prepare(
+        "SELECT id, username, password_hash, failed_count, locked_until FROM users WHERE username = ?",
+      )
+        .bind(username)
+        .first<UserRow>();
+      return row
+        ? {
+            id: row.id,
+            username: row.username,
+            passwordHash: row.password_hash,
+            failedCount: row.failed_count,
+            lockedUntil: row.locked_until,
+          }
+        : null;
+    },
+    async createUser(user: StoredUser) {
+      const result = await env.DB.prepare(
+        "INSERT OR IGNORE INTO users (id, username, password_hash, failed_count, locked_until, created_at) VALUES (?, ?, ?, 0, 0, ?)",
+      )
+        .bind(
+          user.id,
+          user.username,
+          user.passwordHash,
+          new Date().toISOString(),
+        )
+        .run();
+      return (result.meta?.changes ?? 0) === 1;
+    },
+    async countUsers() {
+      const row = await env.DB.prepare(
+        "SELECT COUNT(*) AS n FROM users",
+      ).first<{ n: number }>();
+      return row?.n ?? 0;
+    },
+    async setFailures(userId, failedCount, lockedUntil) {
+      await env.DB.prepare(
+        "UPDATE users SET failed_count = ?, locked_until = ? WHERE id = ?",
+      )
+        .bind(failedCount, lockedUntil, userId)
+        .run();
+    },
+    async createSession(tokenHash, userId, expiresAt) {
+      // 기한이 지난 로그인 기록은 이때 함께 치운다.
+      await env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?")
+        .bind(Date.now())
+        .run();
+      await env.DB.prepare(
+        "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
+      )
+        .bind(tokenHash, userId, expiresAt)
+        .run();
+    },
+    async getSession(tokenHash) {
+      const row = await env.DB.prepare(
+        "SELECT s.user_id AS userId, u.username AS username, s.expires_at AS expiresAt " +
+          "FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?",
+      )
+        .bind(tokenHash)
+        .first<{ userId: string; username: string; expiresAt: number }>();
+      return row ?? null;
+    },
+    async deleteSession(tokenHash) {
+      await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?")
+        .bind(tokenHash)
+        .run();
+    },
+  };
 }
 
 const json = (body: unknown, status: number) =>
@@ -86,14 +137,22 @@ export default {
     const { pathname } = new URL(request.url);
     if (!pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     try {
-      const email = await signedInEmail(request, env);
-      if (!email) return json({ error: "로그인이 필요합니다." }, 401);
-      const store = d1Store(env, await ownerIdFor(email));
+      const auth = d1AuthStore(env);
+      const now = () => Date.now();
+      if (pathname.startsWith("/api/auth/"))
+        return await handleAuth(request, auth, {
+          now,
+          newId: () => crypto.randomUUID(),
+        });
+      if (request.method !== "GET" && isCrossSite(request))
+        return json({ error: "허용하지 않는 요청" }, 403);
+      const user = await currentUser(request, auth, now);
+      if (!user) return json({ error: "로그인이 필요합니다." }, 401);
       return await handleApi(
         request,
-        store,
+        d1Store(env, `u:${user.id}`),
         () => new Date().toISOString(),
-        email,
+        user.username,
       );
     } catch {
       return json({ error: "서버 오류" }, 500);

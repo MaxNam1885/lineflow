@@ -19,6 +19,7 @@ import type {
 import { getTodayLocal } from "../lib/date";
 import { STORAGE_KEY, loadData, saveData } from "../lib/storage";
 import { createRemoteStore, pickStartingData } from "../lib/remoteStore";
+import { signOutRequest } from "../lib/authClient";
 
 type Action =
   | { type: "replace"; data: AppData }
@@ -89,7 +90,7 @@ type ContextValue = {
   today: string;
   notice: string;
   syncStatus: SyncStatus;
-  /** 로그인한 사람(메일 주소). 로그인 없는 곳에서는 null. */
+  /** 로그인한 사람(아이디). 로그인 없는 곳에서는 null. */
   user: string | null;
   dispatch: React.Dispatch<Action>;
   resetSamples: () => void;
@@ -181,11 +182,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "replace", data: next });
     setNotice("가상 샘플 데이터를 다시 만들었습니다.");
   };
-  // 로그아웃: 이 브라우저에 남은 내 데이터를 지우고 Cloudflare 로그아웃 주소로 간다.
+  // 로그아웃: 서버의 로그인 기록을 지우고, 이 브라우저에 남은 내 데이터도 지운 뒤 처음으로 간다.
   const signOut = () => {
-    window.localStorage.removeItem(STORAGE_KEY);
-    window.localStorage.removeItem(OWNER_KEY);
-    window.location.assign("/cdn-cgi/access/logout");
+    void signOutRequest(window.fetch.bind(window)).finally(() => {
+      window.localStorage.removeItem(STORAGE_KEY);
+      window.localStorage.removeItem(OWNER_KEY);
+      window.location.hash = "#/";
+      window.location.reload();
+    });
   };
   return (
     <AppContext.Provider

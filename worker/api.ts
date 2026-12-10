@@ -24,7 +24,7 @@ export async function handleApi(
   request: Request,
   store: StateStore,
   now: () => string,
-  /** 로그인한 사람의 메일 주소. store 는 이미 이 사람의 저장 칸을 가리킨다. */
+  /** 로그인한 사람의 아이디. store 는 이미 이 사람의 저장 칸을 가리킨다. */
   owner: string,
 ): Promise<Response> {
   const { pathname } = new URL(request.url);
