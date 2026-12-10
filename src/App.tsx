@@ -5,7 +5,7 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { QuotesPage } from "./pages/QuotesPage";
 import { QuoteFormPage } from "./pages/QuoteFormPage";
 import { QuoteDetailPage } from "./pages/QuoteDetailPage";
-import { ProfitSimulatorPage } from "./pages/ProfitSimulatorPage";
+import { ProfitCalculatorPage } from "./pages/ProfitCalculatorPage";
 import { DataManagementPage } from "./pages/DataManagementPage";
 import { TrackingPage } from "./pages/TrackingPage";
 import { CircuitsPage } from "./pages/CircuitsPage";
@@ -29,7 +29,7 @@ export default function App() {
             <Route path="/quotes/new" element={<QuoteFormPage />} />
             <Route path="/quotes/:id" element={<QuoteDetailPage />} />
             <Route path="/quotes/:id/edit" element={<QuoteFormPage />} />
-            <Route path="/simulator" element={<ProfitSimulatorPage />} />
+            <Route path="/simulator" element={<ProfitCalculatorPage />} />
             <Route path="/data" element={<DataManagementPage />} />
             <Route path="/pipeline" element={<PipelinePage />} />
             <Route path="/quote-analysis" element={<QuoteAnalysisPage />} />
