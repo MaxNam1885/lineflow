@@ -4,6 +4,7 @@ import {
   useEffect,
   useMemo,
   useReducer,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -17,6 +18,7 @@ import type {
 } from "../types";
 import { getTodayLocal } from "../lib/date";
 import { loadData, saveData } from "../lib/storage";
+import { createRemoteStore } from "../lib/remoteStore";
 
 type Action =
   | { type: "replace"; data: AppData }
@@ -81,13 +83,17 @@ function reducer(state: AppData, action: Action): AppData {
       : state.customers;
   return { ...state, quotes, customers };
 }
+export type SyncStatus = "확인 중" | "서버에 저장됨" | "이 브라우저에만 저장됨";
 type ContextValue = {
   data: AppData;
   today: string;
   notice: string;
+  syncStatus: SyncStatus;
   dispatch: React.Dispatch<Action>;
   resetSamples: () => void;
 };
+/** 서버 저장은 변경을 이만큼 모아서 한 번에 보낸다. */
+const REMOTE_SAVE_DELAY_MS = 600;
 const AppContext = createContext<ContextValue | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const today = getTodayLocal();
@@ -99,6 +105,59 @@ export function AppProvider({ children }: { children: ReactNode }) {
       : "",
   );
   useEffect(() => saveData(window.localStorage, data), [data]);
+
+  // 서버 저장. 서버가 없거나 연결이 안 되면 브라우저 저장만으로 계속 동작한다.
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("확인 중");
+  const remote = useMemo(
+    () => createRemoteStore(window.fetch.bind(window)),
+    [],
+  );
+  const latest = useRef(data);
+  latest.current = data;
+  // 서버와 같다고 확인된 마지막 내용. 같은 내용을 다시 보내지 않기 위해 둔다.
+  const synced = useRef<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    remote
+      .load()
+      .then(async (serverData) => {
+        if (cancelled) return;
+        if (serverData) {
+          synced.current = JSON.stringify(serverData);
+          dispatch({ type: "replace", data: serverData });
+        } else {
+          // 서버가 비어 있으면 지금 내용을 첫 데이터로 올린다.
+          const current = latest.current;
+          await remote.save(current);
+          if (cancelled) return;
+          synced.current = JSON.stringify(current);
+        }
+        setSyncStatus("서버에 저장됨");
+      })
+      .catch(() => {
+        if (!cancelled) setSyncStatus("이 브라우저에만 저장됨");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [remote]);
+  useEffect(() => {
+    // 첫 조회가 끝나 서버와 맞춰진 뒤에만 보낸다. 조회 전 내용으로 서버를 덮어쓰지 않는다.
+    if (synced.current === null) return;
+    const body = JSON.stringify(data);
+    if (body === synced.current) return;
+    const timer = window.setTimeout(() => {
+      remote
+        .save(data)
+        .then(() => {
+          synced.current = body;
+          setSyncStatus("서버에 저장됨");
+        })
+        .catch(() => setSyncStatus("이 브라우저에만 저장됨"));
+    }, REMOTE_SAVE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [data, remote, syncStatus]);
+
   const resetSamples = () => {
     const next = loadData(
       { getItem: () => null, setItem: () => undefined },
@@ -109,7 +168,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
   return (
     <AppContext.Provider
-      value={{ data, today, notice, dispatch, resetSamples }}
+      value={{ data, today, notice, syncStatus, dispatch, resetSamples }}
     >
       {children}
     </AppContext.Provider>

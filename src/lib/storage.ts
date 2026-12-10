@@ -1,4 +1,5 @@
 import type { AppData } from "../types";
+import { isAppDataShape, withDefaults } from "./appDataShape";
 import { createSampleData } from "./sampleData";
 export const STORAGE_KEY = "lineflow-data-v1";
 export interface StorageLike {
@@ -13,21 +14,9 @@ export function loadData(storage: StorageLike, today: string) {
     return { data, recovered: false };
   }
   try {
-    const data = JSON.parse(raw) as AppData;
-    if (
-      !Array.isArray(data.customers) ||
-      !Array.isArray(data.quotes) ||
-      !Array.isArray(data.circuits)
-    )
-      throw new Error("invalid");
-    return {
-      data: {
-        ...data,
-        settlementReviews: data.settlementReviews ?? [],
-        techRequests: data.techRequests ?? [],
-      },
-      recovered: false,
-    };
+    const data: unknown = JSON.parse(raw);
+    if (!isAppDataShape(data)) throw new Error("invalid");
+    return { data: withDefaults(data), recovered: false };
   } catch {
     const data = createSampleData(today);
     storage.setItem(STORAGE_KEY, JSON.stringify(data));

@@ -80,7 +80,7 @@ const coreGroups = [
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { today, notice } = useApp();
+  const { today, notice, syncStatus } = useApp();
   const { pathname } = useLocation();
   const activeGroup = coreGroups.find((group) =>
     group.items.some((item) => item.to === pathname),
@@ -210,8 +210,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </p>
             </div>
           </div>
-          <div className="rounded-md border border-line bg-chrome px-3 py-2 text-sm font-medium text-slate-600">
-            오늘 · {today}
+          <div className="flex items-center gap-2">
+            <span
+              role="status"
+              title={
+                syncStatus === "서버에 저장됨"
+                  ? "어느 기기에서 열어도 같은 내용이 보입니다."
+                  : syncStatus === "확인 중"
+                    ? "서버 연결을 확인하고 있습니다."
+                    : "서버에 연결되지 않아 이 브라우저에만 저장합니다."
+              }
+              className={`hidden items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold sm:inline-flex ${syncStatus === "서버에 저장됨" ? "border-emerald-200 bg-emerald-50 text-emerald-700" : syncStatus === "확인 중" ? "border-line bg-chrome text-slate-500" : "border-orange-200 bg-orange-50 text-orange-700"}`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${syncStatus === "서버에 저장됨" ? "bg-emerald-500" : syncStatus === "확인 중" ? "bg-slate-400" : "bg-orange-500"}`}
+              />
+              {syncStatus}
+            </span>
+            <div className="rounded-md border border-line bg-chrome px-3 py-2 text-sm font-medium text-slate-600">
+              오늘 · {today}
+            </div>
           </div>
         </header>
         {notice && <div className="notice mx-4 mt-5 sm:mx-8">{notice}</div>}
