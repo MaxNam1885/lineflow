@@ -24,15 +24,21 @@ export async function handleApi(
   request: Request,
   store: StateStore,
   now: () => string,
+  /** 로그인한 사람의 메일 주소. store 는 이미 이 사람의 저장 칸을 가리킨다. */
+  owner: string,
 ): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (pathname !== "/api/data") return reply({ error: "없는 경로" }, 404);
 
   if (request.method === "GET") {
     const row = await store.get();
-    if (!row) return reply({ data: null, updatedAt: null });
+    if (!row) return reply({ data: null, updatedAt: null, owner });
     try {
-      return reply({ data: JSON.parse(row.json), updatedAt: row.updatedAt });
+      return reply({
+        data: JSON.parse(row.json),
+        updatedAt: row.updatedAt,
+        owner,
+      });
     } catch {
       return reply({ error: "저장된 데이터를 읽을 수 없습니다." }, 500);
     }

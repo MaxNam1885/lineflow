@@ -61,8 +61,8 @@ const coreGroups = [
       },
       {
         to: "/simulator",
-        label: "손익 계산",
-        description: "견적 수익성 시뮬레이션",
+        label: "수익률 계산기",
+        description: "약정 1·3·5년 공헌이익 비교",
       },
       {
         to: "/revenue",
@@ -80,7 +80,7 @@ const coreGroups = [
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { today, notice, syncStatus } = useApp();
+  const { today, notice, syncStatus, user, signOut } = useApp();
   const { pathname } = useLocation();
   const activeGroup = coreGroups.find((group) =>
     group.items.some((item) => item.to === pathname),
@@ -227,6 +227,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               />
               {syncStatus}
             </span>
+            {user && (
+              <span className="hidden items-center gap-2 rounded-md border border-line bg-white px-3 py-1.5 text-xs text-slate-600 lg:inline-flex">
+                <span className="max-w-[180px] truncate" title={user}>
+                  {user}
+                </span>
+                <button
+                  className="font-semibold text-signal hover:underline"
+                  onClick={signOut}
+                >
+                  로그아웃
+                </button>
+              </span>
+            )}
             <div className="rounded-md border border-line bg-chrome px-3 py-2 text-sm font-medium text-slate-600">
               오늘 · {today}
             </div>

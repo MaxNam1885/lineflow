@@ -17,8 +17,8 @@ import type {
   TechRequest,
 } from "../types";
 import { getTodayLocal } from "../lib/date";
-import { loadData, saveData } from "../lib/storage";
-import { createRemoteStore } from "../lib/remoteStore";
+import { STORAGE_KEY, loadData, saveData } from "../lib/storage";
+import { createRemoteStore, pickStartingData } from "../lib/remoteStore";
 
 type Action =
   | { type: "replace"; data: AppData }
@@ -89,9 +89,14 @@ type ContextValue = {
   today: string;
   notice: string;
   syncStatus: SyncStatus;
+  /** 로그인한 사람(메일 주소). 로그인 없는 곳에서는 null. */
+  user: string | null;
   dispatch: React.Dispatch<Action>;
   resetSamples: () => void;
+  signOut: () => void;
 };
+/** 이 브라우저를 마지막으로 쓴 사람. 다른 사람의 내용을 내 서버로 올리지 않기 위해 둔다. */
+const OWNER_KEY = "lineflow-owner";
 /** 서버 저장은 변경을 이만큼 모아서 한 번에 보낸다. */
 const REMOTE_SAVE_DELAY_MS = 600;
 const AppContext = createContext<ContextValue | null>(null);
@@ -116,21 +121,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
   latest.current = data;
   // 서버와 같다고 확인된 마지막 내용. 같은 내용을 다시 보내지 않기 위해 둔다.
   const synced = useRef<string | null>(null);
+  const [user, setUser] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
     remote
       .load()
-      .then(async (serverData) => {
+      .then(async (server) => {
         if (cancelled) return;
-        if (serverData) {
-          synced.current = JSON.stringify(serverData);
-          dispatch({ type: "replace", data: serverData });
-        } else {
-          // 서버가 비어 있으면 지금 내용을 첫 데이터로 올린다.
-          const current = latest.current;
-          await remote.save(current);
+        const start = pickStartingData({
+          server,
+          localData: latest.current,
+          previousOwner: window.localStorage.getItem(OWNER_KEY),
+          makeSample: () =>
+            loadData({ getItem: () => null, setItem: () => undefined }, today)
+              .data,
+        });
+        if (start.upload) {
+          // 서버가 비어 있으면 첫 데이터를 올린다.
+          await remote.save(start.data);
           if (cancelled) return;
-          synced.current = JSON.stringify(current);
+        }
+        synced.current = JSON.stringify(start.data);
+        if (start.replaceLocal) dispatch({ type: "replace", data: start.data });
+        if (server.owner) {
+          window.localStorage.setItem(OWNER_KEY, server.owner);
+          setUser(server.owner);
         }
         setSyncStatus("서버에 저장됨");
       })
@@ -140,7 +155,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [remote]);
+  }, [remote, today]);
   useEffect(() => {
     // 첫 조회가 끝나 서버와 맞춰진 뒤에만 보낸다. 조회 전 내용으로 서버를 덮어쓰지 않는다.
     if (synced.current === null) return;
@@ -166,9 +181,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     dispatch({ type: "replace", data: next });
     setNotice("가상 샘플 데이터를 다시 만들었습니다.");
   };
+  // 로그아웃: 이 브라우저에 남은 내 데이터를 지우고 Cloudflare 로그아웃 주소로 간다.
+  const signOut = () => {
+    window.localStorage.removeItem(STORAGE_KEY);
+    window.localStorage.removeItem(OWNER_KEY);
+    window.location.assign("/cdn-cgi/access/logout");
+  };
   return (
     <AppContext.Provider
-      value={{ data, today, notice, syncStatus, dispatch, resetSamples }}
+      value={{
+        data,
+        today,
+        notice,
+        syncStatus,
+        user,
+        dispatch,
+        resetSamples,
+        signOut,
+      }}
     >
       {children}
     </AppContext.Provider>

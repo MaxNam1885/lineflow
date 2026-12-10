@@ -17,6 +17,11 @@
       "database_id": "a8c2506c-1068-4e83-b56a-7660b584f891"
     }
   ],
+  // 로그인 확인(Cloudflare Access). 둘 다 비밀값이 아니다.
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "muddy-disk-6dc7.cloudflareaccess.com",
+    "ACCESS_AUD": "456b3134fdbd3631b4482ed8ce069d64901819866b4471ce9d188c2fabd77d23"
+  },
   // 공개 주소: 내 도메인의 하위 주소 하나만 쓴다.
   "workers_dev": false,
   "routes": [{ "pattern": "lineflow.nammax.date", "custom_domain": true }]
