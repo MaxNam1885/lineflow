@@ -15,6 +15,15 @@ import { paybackText, quoteProfitView } from "../lib/quoteProfit";
 import { loadProfitRates } from "../lib/profitRates";
 import { documentsOf, latestSent } from "../lib/quoteDocument";
 import { addDays } from "../lib/date";
+import { RfpAwardStep, RfpPanel } from "../components/RfpPanel";
+import {
+  currentSelection,
+  emptyRfp,
+  money as rfpMoney,
+  expectedContractCount,
+  selectionTotal,
+  syncQuoteFromRfp,
+} from "../lib/rfp";
 import type { Quote, QuoteStatus } from "../types";
 
 /**
@@ -56,6 +65,62 @@ export function QuoteDetailPage() {
   const profit = quoteProfitView(quote, request, rates, data.targetMargin);
   const stage = quoteStage(quote, request, today);
   const slots = circuitSlots(quote, data.circuits);
+  // 여러 구간 요청이면 계약 수는 채택한 구간 수다.
+  const rfpContracts = data.circuits.filter(
+    (circuit) => circuit.linkedQuoteId === quote.id,
+  ).length;
+  const rfpTotal = quote.rfp
+    ? selectionTotal(quote.rfp, currentSelection(quote.rfp))
+    : null;
+  const scopeNote = rfpTotal
+    ? `${rfpTotal.lines.map((line) => line.segment.name).join(" + ") || "구간 없음"} · ${rfpTotal.option?.name ?? "가격안 없음"} · ${rfpTotal.option?.currency ?? ""}`
+    : undefined;
+  /** 구간 하나짜리 견적을 여러 구간 요청으로 넓힌다. 지금 값이 첫 구간과 첫 가격안이 된다. */
+  const widen = () =>
+    save(
+      syncQuoteFromRfp({
+        ...quote,
+        rfp: {
+          ...emptyRfp(quote.createdAt),
+          segments: [
+            {
+              id: "s1",
+              name: "구간 1",
+              service: quote.productType,
+              aEnd: quote.parentAddress,
+              zEnd: quote.childAddress,
+              quantity: quote.circuitCount,
+              unit: "회선",
+              bandwidth: quote.specification,
+              role: "필수",
+              status: "접수",
+            },
+          ],
+          options: [
+            {
+              id: "o1",
+              name: `${quote.contractMonths}개월`,
+              kind: "기본",
+              contractType: "임대",
+              contractMonths: quote.contractMonths,
+              currency: "KRW",
+            },
+          ],
+          prices: [
+            {
+              segmentId: "s1",
+              optionId: "o1",
+              basis: "per 회선",
+              perUnit: true,
+              mrc: amounts.monthlyPrice,
+              nrc: quote.installFee ?? null,
+              tax: "별도",
+              monthlyCost: amounts.monthlyCost,
+            },
+          ],
+        },
+      }),
+    );
   const linkedCount = slots.filter((slot) => slot.circuit).length;
   const missingCount = slots.filter((slot) => !slot.circuit).length;
 
@@ -173,7 +238,9 @@ export function QuoteDetailPage() {
           ? "발송 이력 미기록"
           : "",
     won_
-      ? `${quote.wonAt ?? ""} 수주 · 회선 ${linkedCount}/${slots.length} 연결`
+      ? quote.rfp
+        ? `${quote.wonAt ?? ""} 수주 · 계약 ${rfpContracts}/${expectedContractCount(quote)}건`
+        : `${quote.wonAt ?? ""} 수주 · 회선 ${linkedCount}/${slots.length} 연결`
       : submitted
         ? `다음 연락일 ${quote.nextFollowUpDate || "기한 미지정"}`
         : closed
@@ -221,12 +288,26 @@ export function QuoteDetailPage() {
               </pre>
             </details>
           )}
-          <button
-            className="btn-secondary mt-4"
-            onClick={() => navigate(`/quotes/${quote.id}/edit`)}
-          >
-            요청 내용 수정
-          </button>
+          {quote.rfp ? (
+            <p className="sub-text mt-4">
+              구간·가격안·조건은 위 “요청 구성”에서 고칩니다. 여기 값은 지금
+              계산하는 구성의 요약입니다.
+            </p>
+          ) : (
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button
+                className="btn-secondary"
+                onClick={() => navigate(`/quotes/${quote.id}/edit`)}
+              >
+                요청 내용 수정
+              </button>
+              {!won_ && (
+                <button className="btn-secondary" onClick={widen}>
+                  구간·비교안 추가 (여러 구간 요청으로 넓히기)
+                </button>
+              )}
+            </div>
+          )}
         </>
       );
     if (index === 1)
@@ -268,6 +349,9 @@ export function QuoteDetailPage() {
         </>
       ) : (
         <QuoteProfitPanel
+          // 고른 구성이 바뀌면 입력 칸도 새 값으로 다시 시작한다.
+          key={quote.rfp ? `${scopeNote}-${quote.monthlyPrice}` : "single"}
+          scopeNote={scopeNote}
           quote={quote}
           request={request}
           actionLabel={
@@ -290,6 +374,7 @@ export function QuoteDetailPage() {
         />
       );
     // 고객 답변
+    if (won_ && quote.rfp) return <RfpAwardStep quote={quote} />;
     if (won_)
       return (
         <>
@@ -429,7 +514,7 @@ export function QuoteDetailPage() {
             )}
           </p>
         </div>
-        {documents.length > 0 && acceptedDocument && (
+        {!quote.rfp && documents.length > 0 && acceptedDocument && (
           <label className="mt-4 block max-w-md">
             <span className="label">고객이 받아들인 견적서</span>
             <select
@@ -457,14 +542,23 @@ export function QuoteDetailPage() {
             )}
           </label>
         )}
-        <p className="sub-text mt-4">
-          고객 답변이 오면 눌러 주세요. 수주하면 회선·계약 {quote.circuitCount}
-          건이 함께 만들어집니다.
-        </p>
+        {quote.rfp ? (
+          <RfpAwardStep
+            quote={quote}
+            documentVersion={acceptedDocument?.version}
+          />
+        ) : (
+          <p className="sub-text mt-4">
+            고객 답변이 오면 눌러 주세요. 수주하면 회선·계약{" "}
+            {quote.circuitCount}건이 함께 만들어집니다.
+          </p>
+        )}
         <div className="mt-2 flex flex-wrap gap-2">
-          <button className="btn-primary" onClick={win}>
-            수주
-          </button>
+          {!quote.rfp && (
+            <button className="btn-primary" onClick={win}>
+              수주
+            </button>
+          )}
           <button
             className="btn-secondary"
             onClick={() => setStatus("실주", "고객 답변: 실주")}
@@ -544,8 +638,10 @@ export function QuoteDetailPage() {
               )}
             </h2>
             <p className="mt-1 text-[15px] font-medium text-sage-700">
-              {quote.quoteNumber} · {quote.productType} {quote.specification} ·{" "}
-              {quote.circuitCount}회선 · 약정 {quote.contractMonths}개월
+              {quote.quoteNumber} ·{" "}
+              {quote.rfp
+                ? `구간 ${quote.rfp.segments.length}개 · 가격안 ${quote.rfp.options.length}개 · 지금 계산: ${scopeNote}`
+                : `${quote.productType} ${quote.specification} · ${quote.circuitCount}회선 · 약정 ${quote.contractMonths}개월`}
             </p>
           </div>
           <Badge
@@ -568,23 +664,31 @@ export function QuoteDetailPage() {
           <div>
             <dt className="sub-text">전체 월 요금 (VAT 별도)</dt>
             <dd className="mt-0.5 font-bold tabular-nums">
-              {amounts.monthlyPrice === null
-                ? "금액 미정"
-                : won(amounts.monthlyPrice * quote.circuitCount)}
+              {rfpTotal && rfpTotal.option?.currency !== "KRW"
+                ? rfpMoney(rfpTotal.mrc, rfpTotal.option?.currency)
+                : amounts.monthlyPrice === null
+                  ? "금액 미정"
+                  : won(amounts.monthlyPrice * quote.circuitCount)}
             </dd>
           </div>
           <div>
             <dt className="sub-text">약정 {quote.contractMonths}개월 매출</dt>
             <dd className="mt-0.5 font-bold tabular-nums">
-              {profit.revenue === null ? "금액 미정" : won(profit.revenue)}
+              {rfpTotal && rfpTotal.option?.currency !== "KRW"
+                ? rfpMoney(rfpTotal.contractValue, rfpTotal.option?.currency)
+                : profit.revenue === null
+                  ? "금액 미정"
+                  : won(profit.revenue)}
             </dd>
           </div>
           <div>
             <dt className="sub-text">공헌이익1 (약정 합계)</dt>
             <dd className="mt-0.5 font-bold tabular-nums">
-              {profit.result
-                ? `${(profit.result.contract.contribution1Rate * 100).toFixed(1)}%`
-                : profit.basis}
+              {rfpTotal && rfpTotal.option?.currency !== "KRW"
+                ? "원화 환산 전"
+                : profit.result
+                  ? `${(profit.result.contract.contribution1Rate * 100).toFixed(1)}%`
+                  : profit.basis}
               {profit.flags
                 .filter((flag) => flag.text !== profit.basis)
                 .map((flag) => (
@@ -689,6 +793,8 @@ export function QuoteDetailPage() {
           )}
         </div>
       )}
+
+      {quote.rfp && <RfpPanel quote={quote} />}
 
       <ol className="mt-3 space-y-2">
         {STAGE_LABELS.map((label, index) => {

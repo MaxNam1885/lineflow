@@ -3,9 +3,14 @@
  *
  * 금액 기준(프로젝트 기존 기준): 모든 금액은 VAT 별도 공급가액이다. 부가세 10%는 따로 보여 준다.
  * 월 요금과 일회성 설치비 모두 같은 기준을 쓴다.
+ *
+ * 고객 청구 설치비(installFee)는 견적 전체에 한 번 청구하는 판매 금액이다. 회선 수를 곱하지 않는다.
+ * 기술팀 투자비(investmentCost)는 회사의 내부 구축 원가로, 손익 계산에만 쓰고 견적서에는 넣지 않는다.
+ * 두 값은 서로 채워 주지 않는다.
  */
 import type { Quote, QuoteDocument } from "../types";
 import { amountOf } from "./quoteCosts";
+import { customerSnapshot } from "./rfp";
 
 export const VAT_RATE = 0.1;
 
@@ -36,6 +41,8 @@ export function draftTerms(
     installFee: quote.installFee ?? null,
     vatRate: VAT_RATE,
     validUntil,
+    // 여러 구간 요청이면 사내 금액을 뺀 사본을 함께 둔다.
+    ...(quote.rfp ? { rfp: customerSnapshot(quote.rfp) } : {}),
   };
 }
 
@@ -55,15 +62,27 @@ const TERM_KEYS = [
   "validUntil",
 ] as const;
 
+const sameRfp = (a: DocumentTerms, b: DocumentTerms | QuoteDocument) =>
+  JSON.stringify(a.rfp ?? null) === JSON.stringify(b.rfp ?? null);
+
 export function sameTerms(a: DocumentTerms, b: DocumentTerms | QuoteDocument) {
-  return TERM_KEYS.every((key) => a[key] === b[key]);
+  return TERM_KEYS.every((key) => a[key] === b[key]) && sameRfp(a, b);
 }
 
 /** 유효기한만 빼고 같은지. 수정본을 만들 때 유효기한을 새로 잡을지 정하는 데 쓴다. */
 export function sameOffer(a: DocumentTerms, b: DocumentTerms | QuoteDocument) {
-  return TERM_KEYS.filter((key) => key !== "validUntil").every(
-    (key) => a[key] === b[key],
+  return (
+    TERM_KEYS.filter((key) => key !== "validUntil").every(
+      (key) => a[key] === b[key],
+    ) && sameRfp(a, b)
   );
+}
+
+/** 고객 청구 설치비를 읽는 말. 빈칸은 아직 정하지 않은 것이고, 0은 받지 않기로 한 것이다. */
+export function installFeeText(installFee: number | null | undefined) {
+  if (installFee === null || installFee === undefined) return "별도 협의";
+  if (installFee === 0) return "설치비 없음";
+  return `${installFee.toLocaleString("ko-KR")}원`;
 }
 
 /** 한 견적의 견적서를 버전 순서로 */

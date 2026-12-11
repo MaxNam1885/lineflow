@@ -4,6 +4,7 @@ import {
   documentMoney,
   documentsOf,
   draftTerms,
+  installFeeText,
   latestSent,
   recordSent,
 } from "./quoteDocument";
@@ -129,6 +130,55 @@ describe("견적서 금액", () => {
     expect(money.install).toBeNull();
     expect(money.installWithVat).toBeNull();
     expect(money.contractTotal).toBe(3000000 * 36);
+  });
+});
+
+describe("고객 청구 설치비", () => {
+  it("미입력은 별도 협의, 0원은 설치비 없음, 금액은 그대로 읽는다", () => {
+    expect(installFeeText(null)).toBe("별도 협의");
+    expect(installFeeText(0)).toBe("설치비 없음");
+    expect(installFeeText(300000)).toBe("300,000원");
+  });
+
+  it("내부 투자비를 고객 청구 설치비로 채우지 않는다", () => {
+    const drafted = draftTerms(
+      { ...quote, investmentCost: 3600000, installFee: undefined },
+      "가상넷솔루션",
+      "2027-01-09",
+    );
+    expect(drafted.installFee).toBeNull();
+  });
+
+  it("설치비는 견적 전체에 한 번이다. 회선 수를 곱하지 않는다", () => {
+    const money = documentMoney({
+      monthlyPrice: 1000000,
+      circuitCount: 2,
+      contractMonths: 36,
+      installFee: 300000,
+      vatRate: 0.1,
+    });
+    expect(money.install).toBe(300000);
+    expect(money.installVat).toBe(30000);
+    expect(money.installWithVat).toBe(330000);
+    expect(money.contractTotal).toBe(2000000 * 36 + 300000);
+  });
+
+  it("설치비만 바꿔도 새 버전이 되고, 앞 버전의 설치비는 그대로다", () => {
+    const first = confirmDocument(
+      [],
+      terms({ ...quote, installFee: 300000 }),
+      "2026-12-12",
+    ).document;
+    const second = confirmDocument(
+      [first],
+      terms({ ...quote, installFee: 500000 }),
+      "2026-12-13",
+    );
+    expect(second.created).toBe(true);
+    expect([first.installFee, second.document.installFee]).toEqual([
+      300000, 500000,
+    ]);
+    expect(second.document.vatRate).toBe(0.1);
   });
 });
 

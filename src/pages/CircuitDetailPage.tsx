@@ -1,3 +1,4 @@
+import { money } from "../lib/rfp";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useApp } from "../context/AppContext";
@@ -50,13 +51,18 @@ export function CircuitDetailPage() {
         "-"
       ),
     ],
-    ["상품·규격", `${c.productType} ${c.specification}`],
+    ["상품·규격", `${c.serviceLabel ?? c.productType} ${c.specification}`],
     ["상위국", c.parentAddress || "미입력"],
     ["하위국", c.childAddress || "미입력"],
-    ["회선당 월 회선료", won(c.monthlyPrice)],
+    [
+      c.rfpSegmentId
+        ? `월 요금 (${c.quantity ?? 1} ${c.unit ?? "회선"} 합계)`
+        : "회선당 월 회선료",
+      money(c.monthlyPrice, c.currency),
+    ],
     [
       "회선당 월 원가",
-      c.monthlyCost === undefined ? "미입력" : won(c.monthlyCost),
+      c.monthlyCost === undefined ? "미입력" : money(c.monthlyCost, c.currency),
     ],
     [
       "원래 견적",

@@ -8,6 +8,7 @@ import {
 } from "../lib/techRequest";
 import { parseTechReply, TECH_REPLY_EXAMPLE } from "../lib/techReplyParser";
 import { changeQuoteStatus } from "../lib/quoteManagement";
+import { downloadSurveyRequest } from "../lib/surveyRequestSheet";
 import type { Quote, TechReplyResult, TechRequest } from "../types";
 
 const RESULTS: TechReplyResult[] = ["가능", "조건부가능", "불가"];
@@ -20,6 +21,10 @@ const PARTS = [
 type PartKey = (typeof PARTS)[number][0];
 
 /** 2단계: 기술팀에 투자비 요청 보내기. 보내거나 복사하면 다음 단계로 넘어간다. */
+/** 두 날짜(YYYY-MM-DD) 사이의 일수 */
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
+
 export function TechSendStep({
   quote,
   customerName,
@@ -29,7 +34,8 @@ export function TechSendStep({
   customerName: string;
   request?: TechRequest;
 }) {
-  const { data, dispatch, today } = useApp();
+  const { data, dispatch, today, user } = useApp();
+  const [excelError, setExcelError] = useState("");
   if (!request)
     return (
       <button
@@ -75,6 +81,25 @@ export function TechSendStep({
         </pre>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button
+          className="btn-secondary"
+          onClick={() => {
+            setExcelError("");
+            downloadSurveyRequest({
+              quote,
+              customer: data.customers.find(
+                (customer) => customer.id === quote.customerId,
+              ),
+              today,
+              requester: user ?? "",
+              department: "",
+            }).catch(() =>
+              setExcelError("엑셀 파일을 만들지 못했습니다. 다시 눌러 주세요."),
+            );
+          }}
+        >
+          실사의뢰요청서 엑셀 받기
+        </button>
         <a
           className="btn-primary"
           href={`mailto:?subject=${encodeURIComponent(mail.subject)}&body=${encodeURIComponent(mail.body)}`}
@@ -83,7 +108,7 @@ export function TechSendStep({
           메일로 보내기
         </a>
         <button
-          className="text-sm font-semibold text-sage-600 hover:underline"
+          className="btn-secondary"
           onClick={() => {
             void navigator.clipboard?.writeText(
               `${mail.subject}\n\n${mail.body}`,
@@ -94,6 +119,16 @@ export function TechSendStep({
           복사해서 직접 보냈어요
         </button>
       </div>
+      <p className="sub-text mt-2">
+        엑셀에는 고객사·상하위국 주소·상품·규격·회선 수·약정이 채워져 나옵니다.
+        받은 파일을 메일에 붙여 보내세요. 회선료·원가 같은 사내 금액은 들어가지
+        않습니다.
+      </p>
+      {excelError && (
+        <p role="alert" className="mt-1 text-[13px] font-semibold text-red-700">
+          {excelError}
+        </p>
+      )}
     </>
   );
 }
@@ -200,7 +235,9 @@ export function TechReplyStep({
       <p className="text-sm text-slate-500">
         요청일 {request.requestedAt} · 회신 희망일 {request.dueDate}
         {request.dueDate < today && (
-          <b className="ml-2 text-red-700">회신이 늦어지고 있습니다</b>
+          <b className="ml-2 text-red-700">
+            회신이 {daysBetween(request.dueDate, today)}일 늦어지고 있습니다
+          </b>
         )}
       </p>
       <textarea
@@ -215,16 +252,13 @@ export function TechReplyStep({
           금액 자동으로 채우기
         </button>
         <button
-          className="text-sm font-semibold text-sage-600 hover:underline"
+          className="btn-secondary"
           onClick={() => setText(TECH_REPLY_EXAMPLE)}
         >
           예시 글 넣기
         </button>
         {!filled && !manual && (
-          <button
-            className="text-sm font-semibold text-sage-600 hover:underline"
-            onClick={() => setManual(true)}
-          >
+          <button className="btn-secondary" onClick={() => setManual(true)}>
             직접 입력하기
           </button>
         )}

@@ -25,7 +25,10 @@ export function QuoteProfitPanel({
   actionLabel,
   alwaysShowAction,
   onAction,
+  scopeNote,
 }: {
+  /** 여러 구간 요청일 때: 지금 계산하는 구간·가격안·통화. 있으면 회선료는 구간 표에서만 고친다. */
+  scopeNote?: string;
   quote: Quote;
   request?: TechRequest;
   /** 이 단계의 하나뿐인 버튼. 정한 금액을 넣은 견적을 넘겨준다. */
@@ -154,13 +157,23 @@ export function QuoteProfitPanel({
           <span className="text-slate-600">{own.note}</span>
         </div>
       )}
+      {scopeNote && (
+        <p className="mt-3 rounded-lg bg-teal-50 px-3 py-2 text-[13px] text-teal-900">
+          지금 계산하는 구성: <b>{scopeNote}</b>. 월 요금은 고른 구간의
+          합계이고, 위 “가격안 비교” 표에서 고칩니다. 다른 가격안의 금액은 들어
+          있지 않습니다.
+        </p>
+      )}
       <div className="mt-4 flex flex-wrap items-end gap-3">
         <label className="w-44">
-          <span className="label">회선당 월 회선료</span>
+          <span className="label">
+            {scopeNote ? "고른 구성의 월 요금 합계" : "회선당 월 회선료"}
+          </span>
           <OptionalMoneyInput
             aria-label="회선당 월 회선료"
             value={price}
             onChange={setPrice}
+            disabled={Boolean(scopeNote)}
           />
         </label>
         <label className="w-44">

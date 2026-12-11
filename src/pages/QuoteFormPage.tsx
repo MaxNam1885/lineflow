@@ -1,3 +1,5 @@
+import { RFP_SAMPLES } from "../lib/rfpSamples";
+import { syncQuoteFromRfp } from "../lib/rfp";
 import { useMemo, useState } from "react";
 import {
   useLocation,
@@ -200,6 +202,38 @@ export function QuoteFormPage() {
     setErrors((current) => ({ ...current, [key]: "" }));
   };
 
+  /** 가상 사례를 여러 구간 요청으로 등록하고 바로 연다. 값은 모두 지어낸 것이다. */
+  const startFromSample = (key: string) => {
+    const sample = RFP_SAMPLES.map((build) => build(today)).find(
+      (item) => item.key === key,
+    );
+    if (!sample) return;
+    const same = data.customers.find(
+      (item) => item.name === sample.customerName,
+    );
+    const customer: Customer = same ?? {
+      id: crypto.randomUUID(),
+      name: sample.customerName,
+      industry: "미분류",
+      memo: "가상 RFP 사례",
+      createdAt: today,
+    };
+    const quote = syncQuoteFromRfp({
+      ...initial,
+      customerId: customer.id,
+      owner: user ?? undefined,
+      memo: `가상 사례: ${sample.title}`,
+      entered: {
+        monthlyPrice: false,
+        monthlyCost: false,
+        investmentCost: false,
+      },
+      rfp: sample.rfp,
+    });
+    dispatch({ type: "upsertQuote", quote, customer });
+    navigate(`/quotes/${quote.id}`);
+  };
+
   const save = () => {
     const next: Record<string, string> = {};
     if (!form.customerId && !newCustomer.trim())
@@ -296,6 +330,27 @@ export function QuoteFormPage() {
             꼭 넣어야 하는 항목입니다.
           </p>
         </div>
+        {!existing && (
+          <label className="ml-auto flex items-center gap-2 text-[13px] text-sage-600">
+            여러 구간 요청(RFP)
+            <select
+              aria-label="가상 RFP 사례로 시작"
+              className="input h-11 w-64"
+              value=""
+              onChange={(event) => startFromSample(event.target.value)}
+            >
+              <option value="">가상 사례로 시작…</option>
+              {RFP_SAMPLES.map((build) => {
+                const sample = build(today);
+                return (
+                  <option key={sample.key} value={sample.key}>
+                    {sample.title}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+        )}
         <button className="btn-secondary" onClick={() => navigate(-1)}>
           취소
         </button>
@@ -328,7 +383,7 @@ export function QuoteFormPage() {
                   자동으로 채우기
                 </button>
                 <button
-                  className="link text-[13px]"
+                  className="btn-secondary"
                   onClick={() => setRequestText(REQUEST_EXAMPLE)}
                 >
                   예시 글 넣기

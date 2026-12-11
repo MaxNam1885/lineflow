@@ -13,6 +13,7 @@ import type {
   SettlementReview,
   TechRequest,
 } from "../types";
+import { expectedContractCount } from "./rfp";
 
 export type Action =
   | { type: "replace"; data: AppData }
@@ -119,9 +120,10 @@ export function reducer(state: AppData, action: Action): AppData {
       );
       const taken = new Set(linked.map((c) => c.quoteLineNo));
       // 순번이 없는 예전 회선이 있어도 견적의 회선 수를 넘겨 만들지 않는다.
+      // 여러 구간 요청이면 채택한 구간 수만큼만 만든다.
       const room = Math.max(
         0,
-        Math.max(1, Math.floor(action.quote.circuitCount || 1)) - linked.length,
+        expectedContractCount(action.quote) - linked.length,
       );
       const fresh = action.circuits
         .filter(

@@ -1,3 +1,4 @@
+import { money } from "../lib/rfp";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useApp } from "../context/AppContext";
@@ -37,7 +38,10 @@ export function CustomerDetailPage() {
     IN_PROGRESS_STATUSES.includes(item.status),
   );
   const active = circuits.filter((item) => item.status === "사용중");
-  const total = active.reduce((sum, item) => sum + item.monthlyPrice, 0);
+  // 원화 계약만 더한다. 다른 통화는 줄마다 따로 보여 준다.
+  const total = active
+    .filter((item) => !item.currency || item.currency === "KRW")
+    .reduce((sum, item) => sum + item.monthlyPrice, 0);
   const expiring = (days: number) =>
     active.filter((item) => {
       const left = getContractStatus(
@@ -381,7 +385,8 @@ export function CustomerDetailPage() {
                         </Link>
                       </td>
                       <td>
-                        {item.productType} {item.specification}
+                        {item.serviceLabel ?? item.productType}{" "}
+                        {item.specification}
                       </td>
                       <td>{item.contractEndDate || "-"}</td>
                       <td>
@@ -406,7 +411,7 @@ export function CustomerDetailPage() {
                         </Badge>
                       </td>
                       <td className="text-right tabular-nums">
-                        {won(item.monthlyPrice)}
+                        {money(item.monthlyPrice, item.currency)}
                       </td>
                     </tr>
                   );

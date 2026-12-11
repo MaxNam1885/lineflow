@@ -1,3 +1,4 @@
+import { money } from "../lib/rfp";
 import { useMemo } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useApp } from "../context/AppContext";
@@ -197,7 +198,7 @@ export function CircuitsPage() {
                         )}
                       </td>
                       <td>
-                        {c.productType} {c.specification}
+                        {c.serviceLabel ?? c.productType} {c.specification}
                       </td>
                       <td>
                         <span className="block tabular-nums">
@@ -223,7 +224,7 @@ export function CircuitsPage() {
                       </td>
                       <td>{c.renewalStatus ?? "미착수"}</td>
                       <td className="whitespace-nowrap text-right tabular-nums">
-                        {won(c.monthlyPrice)}
+                        {money(c.monthlyPrice, c.currency)}
                       </td>
                       <td className="whitespace-nowrap text-right">
                         {renewable && (

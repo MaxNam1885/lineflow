@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useApp } from "../context/AppContext";
-import { IN_PROGRESS_STATUSES } from "../types";
+import { IN_PROGRESS_STATUSES, type Quote, type Rfp } from "../types";
 import { Badge } from "../components/Badge";
 import { won } from "../components/MoneyInput";
 import { quoteStage, type QuoteStage } from "../lib/quoteStage";
@@ -9,6 +9,12 @@ import { loadProfitRates } from "../lib/profitRates";
 import { quoteProfitView } from "../lib/quoteProfit";
 import { amountOf } from "../lib/quoteCosts";
 import { circuitSlots } from "../lib/workflows";
+import {
+  currentSelection,
+  expectedContractCount,
+  money,
+  selectionTotal,
+} from "../lib/rfp";
 
 /** 빠르게 고르는 분류. 실제 견적 상태에서 계산한다. */
 const FILTERS = [
@@ -20,6 +26,26 @@ const FILTERS = [
 type FilterKey = (typeof FILTERS)[number]["key"];
 
 /** 급한 순서: 기한 초과 → 오늘 → 내가 할 일 → 기다리는 중 → 끝난 것 */
+/** 여러 구간 요청의 목록 표기: [상품과 구간 수, 지금 계산하는 구성]. 금액은 이 구성 하나의 합이다. */
+const rfpLine = (quote: Quote): [string, string] => {
+  const rfp = quote.rfp as Rfp;
+  const total = selectionTotal(rfp, currentSelection(rfp));
+  return [
+    `${rfp.segments[0]?.service ?? "요청"} · 구간 ${rfp.segments.length}개`,
+    `${total.lines.map((line) => line.segment.name).join(" + ") || "구간 없음"} · ${total.option?.name ?? "가격안 없음"}`,
+  ];
+};
+
+/** 원화가 아닌 가격안이면 그 통화의 월 합계를 보여 준다. 원화로 바꿔 더하지 않는다. */
+const foreign = (quote: Quote) => {
+  if (!quote.rfp) return "";
+  const total = selectionTotal(quote.rfp, currentSelection(quote.rfp));
+  const currency = total.option?.currency ?? "KRW";
+  return currency === "KRW" || total.mrc === null
+    ? ""
+    : money(total.mrc, currency);
+};
+
 const order = (stage: QuoteStage, unlinked: boolean) =>
   stage.late
     ? 0
@@ -49,7 +75,10 @@ export function QuotesPage() {
         // 수주했는데 회선이 다 연결되지 않은 건
         const unlinked =
           quote.status === "수주" &&
-          circuitSlots(quote, data.circuits).some((slot) => !slot.circuit);
+          (quote.rfp
+            ? data.circuits.filter((c) => c.linkedQuoteId === quote.id).length <
+              expectedContractCount(quote)
+            : circuitSlots(quote, data.circuits).some((slot) => !slot.circuit));
         return {
           quote,
           request,
@@ -199,15 +228,13 @@ export function QuotesPage() {
           </p>
         )}
         {rows.length ? (
-          <table className="data-table">
+          <table className="data-table stack-table">
             <thead>
               <tr>
                 <th>고객사</th>
                 <th className="hidden md:table-cell">회선</th>
                 <th className="text-right">전체 월 요금</th>
-                <th className="hidden text-right sm:table-cell">
-                  공헌이익1 (약정 합계)
-                </th>
+                <th className="text-right">공헌이익1 (약정 합계)</th>
                 <th>지금 할 일</th>
               </tr>
             </thead>
@@ -241,21 +268,27 @@ export function QuotesPage() {
                         {quote.owner ? ` · ${quote.owner}` : " · 담당 미지정"}
                       </span>
                       <span className="mt-0.5 block text-[13px] text-sage-500 md:hidden">
-                        {quote.productType} {quote.specification} ·{" "}
-                        {quote.circuitCount}회선 · {quote.contractMonths}개월
+                        {quote.rfp
+                          ? rfpLine(quote).join(" · ")
+                          : `${quote.productType} ${quote.specification} · ${quote.circuitCount}회선 · ${quote.contractMonths}개월`}
                       </span>
                     </td>
                     <td className="hidden md:table-cell">
                       <span className="block font-medium">
-                        {quote.productType} {quote.specification}
+                        {quote.rfp
+                          ? rfpLine(quote)[0]
+                          : `${quote.productType} ${quote.specification}`}
                       </span>
                       <span className="block text-[13px] text-sage-500">
-                        {quote.circuitCount}회선 · 약정 {quote.contractMonths}
-                        개월
+                        {quote.rfp
+                          ? rfpLine(quote)[1]
+                          : `${quote.circuitCount}회선 · 약정 ${quote.contractMonths}개월`}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap text-right tabular-nums">
-                      {price !== null ? (
+                    <td className="stack-amount whitespace-nowrap text-right tabular-nums">
+                      {foreign(quote) ? (
+                        <span className="font-semibold">{foreign(quote)}</span>
+                      ) : price !== null ? (
                         <span className="font-semibold">
                           {won(price * quote.circuitCount)}
                         </span>
@@ -263,7 +296,7 @@ export function QuotesPage() {
                         <span className="text-sage-500">금액 미정</span>
                       )}
                     </td>
-                    <td className="hidden text-right sm:table-cell">
+                    <td className="stack-profit text-right">
                       {profit.result && (
                         <span
                           className={`block font-semibold tabular-nums ${profit.result.contract.contribution1 < 0 ? "text-red-700" : ""}`}
@@ -291,7 +324,7 @@ export function QuotesPage() {
                           )}
                       </span>
                     </td>
-                    <td>
+                    <td className="stack-status">
                       <span className="flex flex-wrap items-center gap-1.5">
                         {/* 바로 확인해야 하는 것만 강한 색으로 */}
                         <Badge
@@ -312,7 +345,7 @@ export function QuotesPage() {
                         {row.unlinked && <Badge tone="red">회선 미연결</Badge>}
                       </span>
                       {stage.dueState && (
-                        <span className="mt-1 block text-[13px] text-sage-500">
+                        <span className="mt-1 block whitespace-nowrap text-[13px] text-sage-500">
                           {stage.dueState === "기한 미지정"
                             ? "기한 미지정"
                             : `${stage.current === 2 ? "회신기한" : "다음 연락일"} ${stage.dueDate}`}

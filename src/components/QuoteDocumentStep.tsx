@@ -11,6 +11,7 @@ import {
   recordSent,
   sameOffer,
   sameTerms,
+  installFeeText,
 } from "../lib/quoteDocument";
 import { amountOf, withAmounts } from "../lib/quoteCosts";
 import { changeQuoteStatus, QUOTE_VALID_DAYS } from "../lib/quoteManagement";
@@ -71,6 +72,7 @@ export function QuoteDocumentStep({
       : addDays(today, QUOTE_VALID_DAYS);
   const terms = { ...offer, validUntil: validUntil || defaultValid };
   const unchanged = Boolean(last && sameTerms(terms, last));
+  const internalCost = amountOf(quote, "investmentCost", request);
   const dirty =
     months !== quote.contractMonths ||
     price !== amountOf(quote, "monthlyPrice") ||
@@ -213,12 +215,12 @@ export function QuoteDocumentStep({
           />
         </label>
         <label>
-          <span className="label">일회성 설치비</span>
+          <span className="label">고객 청구 설치비 (견적 전체 · 1회)</span>
           <OptionalMoneyInput
-            aria-label="일회성 설치비"
+            aria-label="고객 청구 설치비"
             value={installFee}
             onChange={setInstallFee}
-            placeholder="해당 없음"
+            placeholder="별도 협의"
           />
         </label>
         <label>
@@ -243,6 +245,28 @@ export function QuoteDocumentStep({
           />
         </label>
       </div>
+      <dl className="mt-3 grid gap-2 rounded-lg border border-line bg-chrome p-3 text-[13px] sm:grid-cols-2">
+        <div>
+          <dt className="font-bold text-ink">
+            고객 청구 설치비 · 견적서에 나감
+          </dt>
+          <dd className="mt-0.5 text-sage-600">
+            <b className="text-ink">{installFeeText(installFee)}</b> · 견적
+            전체에 한 번 청구 (VAT 별도). {quote.circuitCount}회선이어도 곱하지
+            않습니다. 빈칸은 별도 협의, 0은 설치비 없음.
+          </dd>
+        </div>
+        <div>
+          <dt className="font-bold text-ink">기술팀 투자비 · 사내에서만 봄</dt>
+          <dd className="mt-0.5 text-sage-600">
+            <b className="text-ink">
+              {internalCost === null ? "미입력" : won(internalCost)}
+            </b>{" "}
+            · 견적 전체의 내부 구축 원가. 수익률 계산에만 쓰고 견적서·PDF에는
+            나오지 않습니다. 설치비 칸에 자동으로 들어가지 않습니다.
+          </dd>
+        </div>
+      </dl>
       <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
         전체 월 요금{" "}
         <b className="text-ink">
@@ -306,6 +330,7 @@ export function QuoteDocumentStep({
                 <th>발행일</th>
                 <th>약정</th>
                 <th className="text-right">회선당 월 요금</th>
+                <th className="text-right">설치비 (전체 1회)</th>
                 <th>유효기한</th>
                 <th>발송일</th>
                 <th />
@@ -326,6 +351,9 @@ export function QuoteDocumentStep({
                   <td>{document.contractMonths}개월</td>
                   <td className="text-right tabular-nums">
                     {won(document.monthlyPrice)}
+                  </td>
+                  <td className="whitespace-nowrap text-right tabular-nums">
+                    {installFeeText(document.installFee)}
                   </td>
                   <td>{document.validUntil}</td>
                   <td>
