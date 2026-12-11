@@ -172,6 +172,8 @@ export interface RfpOption {
   /** 예: "초기 12개월, 이후 월 단위 자동 연장" */
   termNote?: string;
   currency: string;
+  /** 원문에서의 자리 */
+  sourceRef?: string;
 }
 /** 월 요금·설치비 밖에 따로 적힌 항목. included 가 true 면 이미 요금에 들어 있어 합계에 더하지 않는다. */
 export interface RfpCharge {
@@ -242,6 +244,7 @@ export interface RfpDeliverable {
   status: RfpDeliverableStatus;
   /** 실제로 등록한 자료 이름. 이 값이 있어야 "첨부 완료"가 된다. */
   fileName?: string;
+  sourceRef?: string;
 }
 export interface RfpQuestion {
   id: string;

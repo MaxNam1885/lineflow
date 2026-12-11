@@ -1,3 +1,4 @@
+import { RfpImportPanel } from "../components/RfpImportPanel";
 import { RFP_SAMPLES } from "../lib/rfpSamples";
 import { syncQuoteFromRfp } from "../lib/rfp";
 import { useMemo, useState } from "react";
@@ -13,6 +14,7 @@ import {
   CONTRACT_MONTHS,
   PRODUCT_TYPES,
   type Customer,
+  type Rfp,
   type Quote,
 } from "../types";
 import { OptionalMoneyInput, won } from "../components/MoneyInput";
@@ -104,6 +106,7 @@ export function QuoteFormPage() {
         },
   );
   const [newCustomer, setNewCustomer] = useState("");
+  const [rfpOpen, setRfpOpen] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   // 자동 채우기
@@ -200,6 +203,47 @@ export function QuoteFormPage() {
     setForm((current) => ({ ...current, [key]: address }));
     setFilled((current) => new Set(current).add(key));
     setErrors((current) => ({ ...current, [key]: "" }));
+  };
+
+  /** 메일에서 읽어 검토한 여러 구간 요청을 등록하고 바로 연다. */
+  const saveRfp = (
+    rfp: Rfp,
+    customerName: string,
+    sourceText: string | null,
+  ) => {
+    const same = data.customers.find((item) => item.name === customerName);
+    const customer: Customer = same ?? {
+      id: crypto.randomUUID(),
+      name: customerName,
+      industry: "미분류",
+      memo: "견적 등록 시 추가",
+      createdAt: today,
+    };
+    const quote = syncQuoteFromRfp({
+      ...initial,
+      customerId: customer.id,
+      owner: user ?? undefined,
+      entered: {
+        monthlyPrice: false,
+        monthlyCost: false,
+        investmentCost: false,
+      },
+      rfp: {
+        ...rfp,
+        // 원문은 담당자가 저장을 골랐을 때만 남긴다.
+        sources: [
+          {
+            id: "mail-1",
+            kind: "메일",
+            name: "요청 메일",
+            receivedAt: today,
+            ...(sourceText ? { text: sourceText } : {}),
+          },
+        ],
+      },
+    });
+    dispatch({ type: "upsertQuote", quote, customer });
+    navigate(`/quotes/${quote.id}`);
   };
 
   /** 가상 사례를 여러 구간 요청으로 등록하고 바로 연다. 값은 모두 지어낸 것이다. */
@@ -331,8 +375,17 @@ export function QuoteFormPage() {
           </p>
         </div>
         {!existing && (
-          <label className="ml-auto flex items-center gap-2 text-[13px] text-sage-600">
-            여러 구간 요청(RFP)
+          <button
+            className="btn-secondary ml-auto"
+            aria-pressed={rfpOpen}
+            onClick={() => setRfpOpen(!rfpOpen)}
+          >
+            여러 구간 요청(RFP) 메일 읽기
+          </button>
+        )}
+        {!existing && (
+          <label className="flex items-center gap-2 text-[13px] text-sage-600">
+            가상 사례
             <select
               aria-label="가상 RFP 사례로 시작"
               className="input h-11 w-64"
@@ -355,6 +408,15 @@ export function QuoteFormPage() {
           취소
         </button>
       </div>
+      {rfpOpen && !existing && (
+        <div className="mt-4">
+          <RfpImportPanel
+            today={today}
+            customerNames={data.customers.map((customer) => customer.name)}
+            onSave={saveRfp}
+          />
+        </div>
+      )}
 
       <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-4">

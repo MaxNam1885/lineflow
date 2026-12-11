@@ -513,6 +513,33 @@ export function RfpPanel({ quote }: { quote: Quote }) {
         </div>
       )}
 
+      {(rfp.sources ?? []).length > 0 && (
+        <div className="mt-3 text-[13px] text-sage-600">
+          연결된 원본:{" "}
+          {(rfp.sources ?? []).map((source) =>
+            source.text ? (
+              <details key={source.id} className="inline-block align-top">
+                <summary className="link cursor-pointer">
+                  {source.kind} · {source.name} ({source.receivedAt}) 원문 보기
+                </summary>
+                <ol className="mt-2 max-w-3xl list-decimal rounded-lg bg-sage-50 py-2 pl-9 pr-3 text-ink">
+                  {source.text.split(/\r?\n/).map((line, index) => (
+                    <li key={index} className="break-words">
+                      {line || "\u00a0"}
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            ) : (
+              <span key={source.id}>
+                {source.kind} · {source.name} ({source.receivedAt}) · 원문은
+                저장하지 않음
+              </span>
+            ),
+          )}
+        </div>
+      )}
+
       {/* 구간 */}
       <div className="mt-4 overflow-x-auto rounded-lg border border-line">
         <table className="data-table min-w-[760px] [&_td]:px-3 [&_th]:px-3">
