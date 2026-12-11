@@ -64,6 +64,12 @@ npm run build    # 배포용 빌드 (dist/)
 
 - 범위와 결정: `docs/project-scope.md`
 - 검증 기록: `docs/check.md`
+- 에이전트 작업 기록: 무엇을 시켰고 어떻게 확인했는지는 `docs/check.md`(V1 ~ V16, 찾아 고친 문제 포함)와 커밋 기록에 있습니다.
+- 기말 발표 자료: `docs/lineflow-final-presentation.html`
+
+## 라이선스
+
+MIT (`LICENSE`)
 
 ## 기술
 
