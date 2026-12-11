@@ -1,5 +1,16 @@
 import { calculateProfit } from "./calculations";
+import { addDays, getDaysRemaining } from "./date";
 import type { Quote, QuoteStatus } from "../types";
+
+/** 견적은 보통 견적일로부터 4주 동안 유효하다. */
+export const QUOTE_VALID_DAYS = 28;
+
+export function getQuoteValidity(quoteDate: string, today: string) {
+  if (!quoteDate) return null;
+  const validUntil = addDays(quoteDate, QUOTE_VALID_DAYS);
+  const daysLeft = getDaysRemaining(validUntil, today);
+  return { validUntil, daysLeft, expired: daysLeft < 0 };
+}
 
 export function changeQuoteStatus(
   quote: Quote,

@@ -2,10 +2,17 @@ import { getDaysRemaining } from "./date";
 import type { Circuit } from "../types";
 
 export type ContractRisk =
-  "만료" | "30일 이내" | "90일 이내" | "90일 초과" | "무약정" | "해지";
+  | "만료"
+  | "30일 이내"
+  | "90일 이내"
+  | "90일 초과"
+  | "무약정"
+  | "개통 대기"
+  | "해지";
 
 export function getContractRisk(circuit: Circuit, today: string): ContractRisk {
   if (circuit.status === "해지") return "해지";
+  if (circuit.status === "개통대기") return "개통 대기";
   if (!circuit.contractEndDate) return "무약정";
   const days = getDaysRemaining(circuit.contractEndDate, today);
   if (days < 0) return "만료";

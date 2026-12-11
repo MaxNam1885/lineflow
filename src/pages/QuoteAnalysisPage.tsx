@@ -72,7 +72,9 @@ export function QuoteAnalysisPage() {
             <Badge tone={badgeTone as "blue" | "green" | "red" | "orange"}>
               {label}
             </Badge>
-            <p className="mt-3 text-3xl font-bold text-navy">{value}</p>
+            <p className="mt-3 font-serif text-3xl font-bold text-navy">
+              {value}
+            </p>
           </div>
         ))}
       </div>
