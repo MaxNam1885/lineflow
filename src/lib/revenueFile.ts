@@ -1,6 +1,10 @@
 /** 매출 엑셀 파일을 브라우저 안에서 읽는다. 파일은 어디로도 보내지 않는다. */
 import type { RevenueParseResult } from "./revenueLedger";
-import { REVENUE_FILE_HEADER, createSampleRevenueTable } from "./revenueSample";
+import {
+  REVENUE_FILE_HEADER,
+  createSampleRevenueTable,
+  type SampleContract,
+} from "./revenueSample";
 import type { RevenueWorkerReply } from "./revenueWorker";
 
 /** 큰 파일도 화면이 멈추지 않게 뒤쪽 작업(Web Worker)에서 읽는다. */
@@ -27,9 +31,14 @@ export async function readRevenueFile(file: File): Promise<RevenueParseResult> {
   });
 }
 
-export async function downloadSampleRevenueFile(month: string) {
+export async function downloadSampleRevenueFile(
+  month: string,
+  contracts: SampleContract[] = [],
+) {
   const XLSX = await import("xlsx");
-  const sheet = XLSX.utils.aoa_to_sheet(createSampleRevenueTable(month));
+  const sheet = XLSX.utils.aoa_to_sheet(
+    createSampleRevenueTable(month, contracts),
+  );
   sheet["!cols"] = REVENUE_FILE_HEADER.map(() => ({ wch: 14 }));
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, sheet, "Sheet1");

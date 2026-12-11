@@ -1,71 +1,92 @@
 import { useMemo, useState } from "react";
-import { useNavigate, useParams, useLocation } from "react-router-dom";
+import {
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import { useApp } from "../context/AppContext";
 import {
+  CIRCUIT_SPECS,
   CONTRACT_MONTHS,
   PRODUCT_TYPES,
-  CIRCUIT_SPECS,
-  QUOTE_STATUSES,
+  type Customer,
   type Quote,
-  type QuoteStatus,
 } from "../types";
 import { OptionalMoneyInput, won } from "../components/MoneyInput";
-import { amountsOf, withAmounts, type Amounts } from "../lib/quoteCosts";
 import { ProfitSummary } from "../components/ProfitSummary";
 import { createTechRequest } from "../lib/techRequest";
 import { changeQuoteStatus } from "../lib/quoteManagement";
+import { amountsOf, withAmounts, type Amounts } from "../lib/quoteCosts";
+import { REQUEST_EXAMPLE } from "../lib/requestParser";
 import {
-  REQUEST_EXAMPLE,
-  fromExtractedFields,
-  parseQuoteRequest,
-  type ParsedRequest,
-} from "../lib/requestParser";
-import { requestAiExtraction } from "../lib/aiClient";
+  extractRequest,
+  type ExtractedValues,
+  type Extraction,
+} from "../lib/requestExtract";
 
-interface AutoFillResult {
-  parsed: ParsedRequest;
-  /** 찾았지만 선택 목록에 없어 채우지 못한 값 */
-  notes: string[];
-  /** AI 가 짚은, 고객에게 되물을 것 */
-  questions: string[];
-  byAi: boolean;
+type FieldKey = keyof ExtractedValues;
+const FIELD_LABELS: Record<FieldKey, string> = {
+  productType: "상품",
+  specification: "회선 규격",
+  circuitCount: "회선 수",
+  contractMonths: "약정기간",
+  parentAddress: "상위국 주소",
+  childAddress: "하위국 주소",
+};
+
+/** 직접 고친 값과 글에서 읽은 값이 다를 때, 바꿀지 물어볼 항목 */
+interface Conflict {
+  key: FieldKey;
+  current: string;
+  next: string;
+  apply: () => void;
 }
 
 export function QuoteFormPage() {
-  const { data, dispatch, today } = useApp();
+  const { data, dispatch, today, user } = useApp();
   const { id } = useParams();
   const location = useLocation();
+  const [params] = useSearchParams();
   const navigate = useNavigate();
   const existing = data.quotes.find((q) => q.id === id);
   const simulator = (location.state as { simulator?: Partial<Quote> } | null)
     ?.simulator;
-  const initial = useMemo<Quote>(
-    () => ({
-      ...(existing ?? {
-        id: crypto.randomUUID(),
-        quoteNumber: `Q-${today.slice(0, 4)}-${String(data.quotes.filter((q) => q.quoteNumber.startsWith(`Q-${today.slice(0, 4)}`)).length + 1).padStart(3, "0")}`,
-        customerId: data.customers[0]?.id ?? "",
-        productType: "전용회선",
-        parentAddress: "",
-        childAddress: "",
-        specification: "100M",
-        circuitCount: 1,
-        contractMonths: 36,
-        monthlyPrice: 0,
-        monthlyCost: 0,
-        investmentCost: 0,
-        status: "견적요청",
-        quoteDate: today,
-        lastContactDate: "",
-        nextFollowUpDate: "",
-        memo: "",
-        createdAt: today,
-        updatedAt: today,
-      }),
-      ...(!existing && simulator ? simulator : {}),
-    }),
-    [existing, data, today, simulator],
+  // 고객사 화면에서 넘어오면 그 고객사를 골라 둔다. 그 밖에는 아무도 고르지 않고 시작한다.
+  const presetCustomer = data.customers.find(
+    (customer) => customer.id === params.get("customer"),
   );
+  const initial = useMemo<Quote>(() => {
+    if (existing) return existing;
+    const year = today.slice(0, 4);
+    const last = data.quotes
+      .map((q) => q.quoteNumber.match(new RegExp(`^Q-${year}-(\\d+)$`)))
+      .reduce((max, match) => Math.max(max, match ? Number(match[1]) : 0), 0);
+    return {
+      id: crypto.randomUUID(),
+      quoteNumber: `Q-${year}-${String(last + 1).padStart(3, "0")}`,
+      customerId: presetCustomer?.id ?? "",
+      productType: "전용회선",
+      parentAddress: "",
+      childAddress: "",
+      specification: "100M",
+      circuitCount: simulator?.circuitCount ?? 1,
+      contractMonths: simulator?.contractMonths ?? 36,
+      monthlyPrice: 0,
+      monthlyCost: 0,
+      investmentCost: 0,
+      status: "견적요청",
+      quoteDate: today,
+      lastContactDate: "",
+      nextFollowUpDate: "",
+      memo: "",
+      createdAt: today,
+      updatedAt: today,
+      owner: user ?? undefined,
+    };
+    // 화면을 처음 열 때 한 번만 정한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [existing?.id]);
   const [form, setForm] = useState(initial);
   const existingRequest = (data.techRequests ?? []).find(
     (item) => item.quoteId === existing?.id,
@@ -82,43 +103,153 @@ export function QuoteFormPage() {
   );
   const [newCustomer, setNewCustomer] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  // 자동 채우기
   const [requestText, setRequestText] = useState("");
-  const [autoFill, setAutoFill] = useState<AutoFillResult | null>(null);
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiError, setAiError] = useState("");
-  // 자동으로 채운 입력란: 테두리로 표시한다.
-  const [filledKeys, setFilledKeys] = useState<Set<string>>(new Set());
-  const update = <K extends keyof Quote>(key: K, value: Quote[K]) =>
-    setForm((v) => ({ ...v, [key]: value }));
-  const mark = (key: string) =>
-    filledKeys.has(key) ? " border-teal-400 bg-teal-50" : "";
+  const [keepText, setKeepText] = useState(false);
+  const [extraction, setExtraction] = useState<Extraction | null>(null);
+  const [conflicts, setConflicts] = useState<Conflict[]>([]);
+  const [filled, setFilled] = useState<Set<string>>(new Set());
+  // 사람이 직접 고친 칸. 자동 채우기가 말없이 덮어쓰지 않는다.
+  const [touched, setTouched] = useState<Set<string>>(new Set());
 
-  const save = (target: Quote = form, customerName: string = newCustomer) => {
+  const update = <K extends keyof Quote>(key: K, value: Quote[K]) => {
+    setForm((current) => ({ ...current, [key]: value }));
+    setTouched((current) => new Set(current).add(key));
+    setFilled((current) => {
+      const next = new Set(current);
+      next.delete(key);
+      return next;
+    });
+    setErrors((current) => ({ ...current, [key]: "" }));
+  };
+  const pickCustomer = (customerId: string, byHand = true) => {
+    setForm((current) => ({ ...current, customerId }));
+    setNewCustomer("");
+    setErrors((current) => ({ ...current, customer: "" }));
+    if (byHand) setTouched((current) => new Set(current).add("customer"));
+  };
+  const typeNewCustomer = (name: string, byHand = true) => {
+    setNewCustomer(name);
+    if (name) setForm((current) => ({ ...current, customerId: "" }));
+    setErrors((current) => ({ ...current, customer: "" }));
+    if (byHand) setTouched((current) => new Set(current).add("customer"));
+  };
+  const mark = (key: string) =>
+    filled.has(key) ? " border-teal-500 bg-teal-50" : "";
+
+  /** 글을 브라우저 안에서 읽어 양식에 채운다. 글은 어디로도 보내지 않는다. */
+  const autoFill = () => {
+    const result = extractRequest(requestText, data.customers);
+    const nextForm = { ...form };
+    const nextFilled = new Set<string>();
+    const nextConflicts: Conflict[] = [];
+    const show = (key: FieldKey, value: unknown) =>
+      key === "contractMonths"
+        ? `${value}개월`
+        : key === "circuitCount"
+          ? `${value}회선`
+          : String(value || "빈칸");
+    for (const key of Object.keys(result.values) as FieldKey[]) {
+      const value = result.values[key];
+      if (value === undefined) continue;
+      if (touched.has(key) && form[key] !== value) {
+        nextConflicts.push({
+          key,
+          current: show(key, form[key]),
+          next: show(key, value),
+          apply: () => {
+            setForm((current) => ({ ...current, [key]: value }));
+            setFilled((current) => new Set(current).add(key));
+          },
+        });
+        continue;
+      }
+      (nextForm as Record<string, unknown>)[key] = value;
+      nextFilled.add(key);
+    }
+    // 고객사는 정확히 하나로 읽혔을 때만 고른다.
+    const customerTouched =
+      touched.has("customer") && (form.customerId || newCustomer);
+    if (!customerTouched) {
+      if (result.customer.exact) {
+        nextForm.customerId = result.customer.exact.id;
+        setNewCustomer("");
+        nextFilled.add("customerId");
+      } else if (
+        result.customer.readName &&
+        !result.customer.candidates.length
+      ) {
+        nextForm.customerId = "";
+        setNewCustomer(result.customer.readName);
+        nextFilled.add("newCustomer");
+      }
+    }
+    setForm(nextForm);
+    setFilled(nextFilled);
+    setConflicts(nextConflicts);
+    setExtraction(result);
+    setErrors({});
+  };
+  const placeAddress = (
+    address: string,
+    key: "parentAddress" | "childAddress",
+  ) => {
+    setForm((current) => ({ ...current, [key]: address }));
+    setFilled((current) => new Set(current).add(key));
+    setErrors((current) => ({ ...current, [key]: "" }));
+  };
+
+  const save = () => {
     const next: Record<string, string> = {};
-    if (!target.customerId && !customerName.trim())
-      next.customer = "고객사를 선택하거나 새로 입력하세요.";
-    if (!target.parentAddress) next.parentAddress = "상위국 주소는 필수입니다.";
-    if (!target.childAddress) next.childAddress = "하위국 주소는 필수입니다.";
-    if (target.circuitCount < 1)
-      next.circuitCount = "회선 수는 1 이상이어야 합니다.";
-    if (!Number.isInteger(target.circuitCount))
-      next.circuitCount = "회선 수는 정수로 입력하세요.";
+    if (!form.customerId && !newCustomer.trim())
+      next.customer = "고객사를 고르거나 새 고객사 이름을 입력하세요.";
+    if (!form.parentAddress.trim())
+      next.parentAddress = "상위국 주소를 입력하세요.";
+    if (!form.childAddress.trim())
+      next.childAddress = "하위국 주소를 입력하세요.";
+    if (!Number.isInteger(form.circuitCount) || form.circuitCount < 1)
+      next.circuitCount = "회선 수는 1 이상의 정수로 입력하세요.";
     setErrors(next);
-    if (Object.keys(next).length) return false;
-    let customerId = target.customerId;
-    let customer;
-    if (customerName.trim()) {
-      customerId = crypto.randomUUID();
-      customer = {
-        id: customerId,
-        name: customerName.trim(),
-        industry: "미분류",
-        memo: "견적 등록 시 자동 추가",
-        createdAt: today,
-      };
+    if (Object.keys(next).length) {
+      // 문제가 있는 첫 칸으로 간다.
+      window.setTimeout(
+        () =>
+          document.querySelector<HTMLElement>("[aria-invalid='true']")?.focus(),
+        0,
+      );
+      return;
+    }
+    setSaving(true);
+    let customerId = form.customerId;
+    let customer: Customer | undefined;
+    if (!customerId) {
+      // 같은 이름의 고객사가 이미 있으면 새로 만들지 않고 그 고객사에 잇는다.
+      const name = newCustomer.trim();
+      const same = data.customers.find((item) => item.name === name);
+      customerId = same?.id ?? crypto.randomUUID();
+      if (!same)
+        customer = {
+          id: customerId,
+          name,
+          industry: "미분류",
+          memo: "견적 등록 시 추가",
+          createdAt: today,
+          sites: [form.parentAddress, form.childAddress].filter(Boolean),
+        };
     }
     let saved: Quote = withAmounts(
-      { ...target, customerId, updatedAt: today },
+      {
+        ...form,
+        customerId,
+        // 담당자가 비어 있으면 저장하는 사람(로그인 아이디)을 담당자로 둔다.
+        owner: form.owner ?? user ?? undefined,
+        updatedAt: today,
+        // 원문은 담당자가 저장을 골랐을 때만 남긴다.
+        ...(keepText && requestText.trim()
+          ? { requestText: requestText.trim() }
+          : {}),
+      },
       amounts,
     );
     // 새 견적 요청이면 기술팀 투자비 요청을 함께 만들고 기술검토 단계로 넘긴다.
@@ -142,204 +273,96 @@ export function QuoteFormPage() {
     dispatch({ type: "upsertQuote", quote: saved, customer });
     if (techRequest)
       dispatch({ type: "upsertTechRequest", request: techRequest });
-    navigate(`/quotes/${target.id}`);
-    return true;
+    navigate(`/quotes/${saved.id}`);
   };
 
-  /** 뽑은 조건을 양식에 채운다. alsoSave 이면 빠진 것이 없을 때 바로 저장한다. */
-  const applyParsed = (
-    parsed: ParsedRequest,
-    alsoSave: boolean,
-    ai?: { questions: string[] },
-  ) => {
-    const { fields } = parsed;
-    const notes: string[] = [];
-    // 찾았지만 선택 목록에 없어 채우지 못한 항목 이름
-    const unfilled: string[] = [];
-    const keys = new Set<string>();
-    const nextForm: Quote = { ...form };
-    let nextNewCustomer = newCustomer;
+  const error = (key: string) =>
+    errors[key] ? (
+      <p role="alert" className="mt-1 text-[13px] font-semibold text-red-700">
+        {errors[key]}
+      </p>
+    ) : null;
+  const required = <span className="ml-0.5 text-red-600">*</span>;
 
-    if (fields.customerId) {
-      nextForm.customerId = fields.customerId;
-      nextNewCustomer = "";
-      keys.add("customerId");
-    } else if (fields.customerName) {
-      nextForm.customerId = "";
-      nextNewCustomer = fields.customerName;
-      keys.add("newCustomer");
-    }
-    if (fields.productType) {
-      nextForm.productType = fields.productType;
-      keys.add("productType");
-    }
-    if (fields.specification) {
-      if ((CIRCUIT_SPECS as readonly string[]).includes(fields.specification)) {
-        nextForm.specification = fields.specification;
-        keys.add("specification");
-      } else {
-        unfilled.push("회선 규격");
-        notes.push(
-          `회선 규격 ${fields.specification}은(는) 선택 목록에 없어 채우지 않았습니다.`,
-        );
-      }
-    }
-    if (fields.circuitCount) {
-      nextForm.circuitCount = fields.circuitCount;
-      keys.add("circuitCount");
-    }
-    if (fields.contractMonths) {
-      if (
-        (CONTRACT_MONTHS as readonly number[]).includes(fields.contractMonths)
-      ) {
-        nextForm.contractMonths = fields.contractMonths;
-        keys.add("contractMonths");
-      } else {
-        unfilled.push("약정기간");
-        notes.push(
-          `약정 ${fields.contractMonths}개월은 선택 목록에 없어 채우지 않았습니다.`,
-        );
-      }
-    }
-    if (fields.parentAddress) {
-      nextForm.parentAddress = fields.parentAddress;
-      keys.add("parentAddress");
-    }
-    if (fields.childAddress) {
-      nextForm.childAddress = fields.childAddress;
-      keys.add("childAddress");
-    }
-
-    setForm(nextForm);
-    setNewCustomer(nextNewCustomer);
-    setFilledKeys(keys);
-    setAutoFill({
-      parsed: {
-        ...parsed,
-        found: parsed.found.filter((label) => !unfilled.includes(label)),
-        missing: [...parsed.missing, ...unfilled],
-      },
-      notes,
-      questions: ai?.questions ?? [],
-      byAi: Boolean(ai),
-    });
-    // 빠진 것이 하나라도 있으면 저장하지 않고 사람이 확인하게 둔다.
-    if (alsoSave && parsed.missing.length === 0 && notes.length === 0)
-      save(nextForm, nextNewCustomer);
-  };
-  /** 글을 읽어 양식을 채운다. AI 를 쓸 수 없으면 정해진 표현만 읽는 규칙으로 채운다. 저장은 사람이 한다. */
-  const autoFillSmart = async () => {
-    if (aiBusy) return;
-    setAiBusy(true);
-    setAiError("");
-    const result = await requestAiExtraction(
-      window.fetch.bind(window),
-      requestText,
-    );
-    setAiBusy(false);
-    if (result.ok) {
-      applyParsed(fromExtractedFields(result.fields, data.customers), false, {
-        questions: result.questions,
-      });
-      return;
-    }
-    applyParsed(parseQuoteRequest(requestText, data.customers), false);
-    setAiError(`${result.error} 정해진 표현만 읽는 방식으로 채웠습니다.`);
-  };
-
-  const field = (label: string, key: keyof Quote, type = "text") => (
-    <label>
-      <span className="label">{label}</span>
-      <input
-        type={type}
-        className={`input${mark(key)}`}
-        value={String(form[key] ?? "")}
-        onChange={(e) =>
-          update(
-            key,
-            type === "number"
-              ? Number(e.target.value)
-              : (e.target.value as never),
-          )
-        }
-      />
-      {errors[key] && (
-        <p className="mt-1 text-xs text-red-600">{errors[key]}</p>
-      )}
-    </label>
-  );
   return (
-    <div>
-      <div className="mb-6 flex items-end justify-between">
+    <div className="mx-auto max-w-6xl">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="mt-1 text-2xl font-bold">
+          <h2 className="page-title">
             {existing ? "견적 수정" : "견적 요청 등록"}
-          </h3>
+          </h2>
+          <p className="sub-text mt-0.5">
+            {form.quoteNumber} · <span className="text-red-600">*</span> 표시는
+            꼭 넣어야 하는 항목입니다.
+          </p>
         </div>
         <button className="btn-secondary" onClick={() => navigate(-1)}>
           취소
         </button>
       </div>
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
-        <div className="space-y-5">
+
+      <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="space-y-4">
           {!existing && (
-            <section className="surface-card border-l-4 border-l-signal p-6">
-              <h4 className="mt-1 font-bold">고객 요청 글 붙여 넣기</h4>
-              <p className="mt-1 text-sm text-slate-600">
-                메일이나 메신저로 받은 견적 요청을 그대로 붙여 넣으세요.
-                고객사·상품·규격·회선 수·구간·약정을 찾아 아래 양식에 채웁니다.
-              </p>
+            <section className="surface-card p-5">
+              <h3 className="section-title">
+                고객 요청 글로 자동 채우기{" "}
+                <span className="sub-text font-normal">
+                  (선택 · 아래 양식에 바로 입력해도 됩니다)
+                </span>
+              </h3>
               <textarea
                 className="input mt-3 h-auto py-2"
-                rows={5}
+                rows={4}
                 aria-label="고객 요청 글"
-                placeholder="예: [가상넷솔루션] 서울 가상데이터센터 ~ 판교 샘플캠퍼스 전용회선 1G*2회선 견적 요청"
+                placeholder="메일이나 메신저로 받은 견적 요청 글을 붙여 넣으세요."
                 value={requestText}
-                onChange={(e) => setRequestText(e.target.value)}
+                onChange={(event) => setRequestText(event.target.value)}
               />
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <button
-                  className="btn-primary"
-                  disabled={!requestText.trim() || aiBusy}
-                  onClick={autoFillSmart}
+                  className="btn-secondary"
+                  disabled={!requestText.trim()}
+                  onClick={autoFill}
                 >
-                  {aiBusy ? "읽는 중..." : "자동으로 채우기"}
+                  자동으로 채우기
                 </button>
                 <button
-                  className="text-sm font-semibold text-sage-600 hover:underline"
+                  className="link text-[13px]"
                   onClick={() => setRequestText(REQUEST_EXAMPLE)}
                 >
                   예시 글 넣기
                 </button>
+                <label className="ml-auto flex items-center gap-2 text-[13px] text-sage-600">
+                  <input
+                    type="checkbox"
+                    checked={keepText}
+                    onChange={(event) => setKeepText(event.target.checked)}
+                  />
+                  원문도 이 견적에 저장
+                </label>
               </div>
-              <p className="mt-2 text-xs text-slate-500">
-                AI가 글을 읽습니다. 글이 AI 서버로 전송되니 실제 고객 정보는
-                넣지 마세요. 채운 값은 확인한 뒤 저장해 주세요.
+              <p className="sub-text mt-2">
+                글은 이 브라우저 안에서만 읽습니다. 서버나 AI로 보내지 않습니다.
+                {keepText
+                  ? " 원문 저장을 켜면 견적과 함께 내 계정의 서버 저장소에 저장됩니다."
+                  : " 원문 저장을 끄면 글은 어디에도 남지 않습니다."}
               </p>
-              {aiBusy && <div className="progress-indeterminate mt-3" />}
-              {aiError && (
-                <p
-                  role="alert"
-                  className="mt-3 text-sm font-semibold text-red-600"
-                >
-                  {aiError}
-                </p>
-              )}
-              {autoFill && (
-                <div role="status" className="page-enter mt-4 text-sm">
-                  {autoFill.parsed.found.length > 0 ? (
-                    <p className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-semibold text-emerald-700">
-                        자동으로 채운 항목 {autoFill.parsed.found.length}개
+
+              {extraction && (
+                <div role="status" className="mt-4 space-y-3 text-[13px]">
+                  {extraction.found.length > 0 ? (
+                    <p>
+                      <b className="text-teal-800">
+                        읽은 항목 {extraction.found.length}개
+                      </b>{" "}
+                      <span className="text-sage-600">
+                        {extraction.found.join(" · ")}
                       </span>
-                      {autoFill.parsed.found.map((label) => (
-                        <span
-                          key={label}
-                          className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700"
-                        >
-                          {label}
-                        </span>
-                      ))}
+                      <span className="text-sage-500">
+                        {" "}
+                        · 색이 칠해진 칸을 확인하고 고칠 수 있습니다.
+                      </span>
                     </p>
                   ) : (
                     <p className="font-semibold text-orange-700">
@@ -347,57 +370,175 @@ export function QuoteFormPage() {
                       입력해 주세요.
                     </p>
                   )}
-                  {autoFill.parsed.missing.length > 0 && (
-                    <p className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <span className="font-semibold text-orange-700">
-                        직접 확인할 항목
+                  {extraction.missing.length > 0 && (
+                    <p>
+                      <b className="text-orange-700">못 찾은 항목</b>{" "}
+                      <span className="text-sage-600">
+                        {extraction.missing.join(" · ")}
                       </span>
-                      {autoFill.parsed.missing.map((label) => (
-                        <span
-                          key={label}
-                          className="rounded-full bg-orange-50 px-2 py-0.5 text-xs font-semibold text-orange-700"
-                        >
-                          {label}
-                        </span>
-                      ))}
                     </p>
                   )}
-                  {autoFill.notes.map((note) => (
-                    <p key={note} className="mt-2 text-orange-700">
-                      {note}
-                    </p>
-                  ))}
-                  {autoFill.questions.length > 0 && (
-                    <div className="notice mt-3">
-                      <p className="font-semibold">고객에게 되물을 것</p>
-                      <ul className="mt-1 list-disc space-y-0.5 pl-5">
-                        {autoFill.questions.map((question) => (
-                          <li key={question}>{question}</li>
+                  {extraction.uncertain.length > 0 && (
+                    <div className="rounded-lg border border-orange-200 bg-orange-50 p-3">
+                      <p className="font-bold text-orange-800">
+                        확인이 필요한 항목
+                      </p>
+                      <ul className="mt-1 space-y-1 text-sage-700">
+                        {extraction.uncertain.map((item) => (
+                          <li key={item.label}>
+                            <b>{item.label}</b>: {item.reason}
+                          </li>
+                        ))}
+                      </ul>
+                      {!extraction.customer.exact &&
+                        extraction.customer.candidates.length > 0 && (
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <span className="font-semibold">고객사 고르기</span>
+                            {extraction.customer.candidates.map((candidate) => (
+                              <button
+                                key={candidate.id}
+                                className="chip"
+                                aria-pressed={form.customerId === candidate.id}
+                                onClick={() => pickCustomer(candidate.id)}
+                              >
+                                {candidate.name}
+                              </button>
+                            ))}
+                            {extraction.customer.readName && (
+                              <button
+                                className="chip"
+                                aria-pressed={
+                                  newCustomer === extraction.customer.readName
+                                }
+                                onClick={() =>
+                                  typeNewCustomer(
+                                    extraction.customer.readName ?? "",
+                                  )
+                                }
+                              >
+                                새 고객사 "{extraction.customer.readName}"
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      {extraction.contractCandidates.length > 0 && (
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <span className="font-semibold">약정기간 고르기</span>
+                          {extraction.contractCandidates.map((months) => (
+                            <button
+                              key={months}
+                              className="chip"
+                              aria-pressed={form.contractMonths === months}
+                              disabled={
+                                !(
+                                  CONTRACT_MONTHS as readonly number[]
+                                ).includes(months)
+                              }
+                              onClick={() => update("contractMonths", months)}
+                            >
+                              {months}개월
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {extraction.looseAddresses.map((address) => (
+                        <div
+                          key={address}
+                          className="mt-2 flex flex-wrap items-center gap-2"
+                        >
+                          <span className="font-semibold">찾은 주소</span>
+                          <span>{address}</span>
+                          <button
+                            className="chip"
+                            aria-pressed={form.parentAddress === address}
+                            onClick={() =>
+                              placeAddress(address, "parentAddress")
+                            }
+                          >
+                            상위국에 넣기
+                          </button>
+                          <button
+                            className="chip"
+                            aria-pressed={form.childAddress === address}
+                            onClick={() =>
+                              placeAddress(address, "childAddress")
+                            }
+                          >
+                            하위국에 넣기
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {extraction.customer.exact &&
+                    extraction.customer.candidates.length > 0 && (
+                      <p className="text-sage-600">
+                        고객사는 <b>{extraction.customer.exact.name}</b>(으)로
+                        골랐습니다. 비슷한 이름:{" "}
+                        {extraction.customer.candidates
+                          .map((candidate) => candidate.name)
+                          .join(", ")}
+                      </p>
+                    )}
+                  {conflicts.length > 0 && (
+                    <div className="rounded-lg border border-line bg-sage-50 p-3">
+                      <p className="font-bold">
+                        직접 고친 값과 글의 내용이 다릅니다. 바꿀까요?
+                      </p>
+                      <ul className="mt-1 space-y-1.5">
+                        {conflicts.map((conflict) => (
+                          <li
+                            key={conflict.key}
+                            className="flex flex-wrap items-center gap-2"
+                          >
+                            <span>
+                              <b>{FIELD_LABELS[conflict.key]}</b>: 지금{" "}
+                              {conflict.current} → 글에는 {conflict.next}
+                            </span>
+                            <button
+                              className="chip h-8"
+                              onClick={() => {
+                                conflict.apply();
+                                setConflicts(
+                                  conflicts.filter((c) => c !== conflict),
+                                );
+                              }}
+                            >
+                              글의 값으로 바꾸기
+                            </button>
+                            <button
+                              className="link"
+                              onClick={() =>
+                                setConflicts(
+                                  conflicts.filter((c) => c !== conflict),
+                                )
+                              }
+                            >
+                              그대로 두기
+                            </button>
+                          </li>
                         ))}
                       </ul>
                     </div>
-                  )}
-                  {autoFill.parsed.found.length > 0 && (
-                    <p className="mt-2 text-slate-600">
-                      색이 칠해진 칸을 확인하고 아래 "견적 저장"을 누르면 기술팀
-                      요청이 만들어집니다.
-                    </p>
                   )}
                 </div>
               )}
             </section>
           )}
-          <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-            <h4 className="mb-4 font-bold">1. 고객사와 회선</h4>
-            <div className="grid grid-cols-2 gap-4">
+
+          <section className="surface-card p-5">
+            <h3 className="section-title">1. 고객사·회선</h3>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <label>
-                <span className="label">기존 고객사</span>
+                <span className="label">기존 고객사{required}</span>
                 <select
+                  aria-label="기존 고객사"
+                  aria-invalid={Boolean(errors.customer)}
                   className={`input${mark("customerId")}`}
                   value={form.customerId}
-                  onChange={(e) => update("customerId", e.target.value)}
+                  onChange={(event) => pickCustomer(event.target.value)}
                 >
-                  <option value="">선택하세요</option>
+                  <option value="">고객사를 고르세요</option>
                   {data.customers.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -406,23 +547,26 @@ export function QuoteFormPage() {
                 </select>
               </label>
               <label>
-                <span className="label">새 고객사 입력</span>
+                <span className="label">또는 새 고객사 이름</span>
                 <input
+                  aria-label="새 고객사 이름"
                   className={`input${mark("newCustomer")}`}
-                  placeholder="입력하면 고객사에 자동 추가"
+                  placeholder="목록에 없으면 여기에 입력"
                   value={newCustomer}
-                  onChange={(e) => setNewCustomer(e.target.value)}
+                  onChange={(event) => typeNewCustomer(event.target.value)}
                 />
               </label>
+              <div className="sm:col-span-2">{error("customer")}</div>
               <label>
-                <span className="label">상품 유형</span>
+                <span className="label">상품{required}</span>
                 <select
+                  aria-label="상품"
                   className={`input${mark("productType")}`}
                   value={form.productType}
-                  onChange={(e) =>
+                  onChange={(event) =>
                     update(
                       "productType",
-                      e.target.value as Quote["productType"],
+                      event.target.value as Quote["productType"],
                     )
                   }
                 >
@@ -432,69 +576,109 @@ export function QuoteFormPage() {
                 </select>
               </label>
               <label>
-                <span className="label">회선 규격</span>
+                <span className="label">회선 규격{required}</span>
                 <select
+                  aria-label="회선 규격"
                   className={`input${mark("specification")}`}
                   value={form.specification}
-                  onChange={(e) => update("specification", e.target.value)}
+                  onChange={(event) =>
+                    update("specification", event.target.value)
+                  }
                 >
-                  {CIRCUIT_SPECS.map((v) => (
-                    <option key={v}>{v}</option>
-                  ))}
+                  {[...new Set([...CIRCUIT_SPECS, form.specification])].map(
+                    (v) => (
+                      <option key={v}>{v}</option>
+                    ),
+                  )}
                 </select>
               </label>
-              {field("상위국 주소", "parentAddress")}
-              {field("하위국 주소", "childAddress")}
               <label>
-                <span className="label">회선 수</span>
+                <span className="label">회선 수{required}</span>
                 <input
-                  className={`input${mark("circuitCount")}`}
+                  aria-label="회선 수"
+                  aria-invalid={Boolean(errors.circuitCount)}
+                  className={`input text-right tabular-nums${mark("circuitCount")}`}
                   type="number"
                   min="1"
+                  step="1"
                   value={form.circuitCount}
-                  onChange={(e) =>
-                    update("circuitCount", Number(e.target.value))
+                  onChange={(event) =>
+                    update("circuitCount", Number(event.target.value))
                   }
                 />
-                {errors.circuitCount && (
-                  <p className="mt-1 text-xs text-red-600">
-                    {errors.circuitCount}
-                  </p>
-                )}
+                {error("circuitCount")}
               </label>
+            </div>
+          </section>
+
+          <section className="surface-card p-5">
+            <h3 className="section-title">2. 설치 구간·약정</h3>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              {(
+                [
+                  ["parentAddress", "상위국 주소"],
+                  ["childAddress", "하위국 주소"],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key}>
+                  <span className="label">
+                    {label}
+                    {required}
+                  </span>
+                  <input
+                    aria-label={label}
+                    aria-invalid={Boolean(errors[key])}
+                    className={`input${mark(key)}`}
+                    list="known-sites"
+                    value={form[key]}
+                    onChange={(event) => update(key, event.target.value)}
+                  />
+                  {error(key)}
+                </label>
+              ))}
+              <datalist id="known-sites">
+                {(
+                  data.customers.find((c) => c.id === form.customerId)?.sites ??
+                  []
+                ).map((site) => (
+                  <option key={site} value={site} />
+                ))}
+              </datalist>
               <label>
-                <span className="label">약정기간</span>
+                <span className="label">약정기간{required}</span>
                 <select
+                  aria-label="약정기간"
                   className={`input${mark("contractMonths")}`}
                   value={form.contractMonths}
-                  onChange={(e) =>
-                    update("contractMonths", Number(e.target.value))
+                  onChange={(event) =>
+                    update("contractMonths", Number(event.target.value))
                   }
                 >
-                  {CONTRACT_MONTHS.map((v) => (
-                    <option key={v} value={v}>
-                      {v}개월
-                    </option>
-                  ))}
+                  {[...new Set([...CONTRACT_MONTHS, form.contractMonths])]
+                    .sort((a, b) => a - b)
+                    .map((v) => (
+                      <option key={v} value={v}>
+                        {v}개월
+                      </option>
+                    ))}
                 </select>
               </label>
             </div>
-            {errors.customer && (
-              <p className="mt-3 text-sm text-red-600">{errors.customer}</p>
-            )}
           </section>
-          <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-            <h4 className="mb-4 font-bold">2. 금액 (나중에 넣어도 됩니다)</h4>
-            <div className="grid grid-cols-3 gap-4">
+
+          <section className="surface-card p-5">
+            <h3 className="section-title">
+              3. 금액{" "}
+              <span className="sub-text font-normal">
+                (나중에 넣어도 됩니다 · VAT 별도)
+              </span>
+            </h3>
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
               {(
                 [
-                  ["monthlyPrice", "회선당 월 회선료", "회선 1개 기준"],
-                  ["monthlyCost", "회선당 월 원가", "회선 1개 기준 임차료"],
-                  [
-                    "investmentCost",
-                    "일회성 투자비",
-                    "견적 전체에 한 번 (회선 수를 곱하지 않음)",
-                  ],
+                  ["monthlyPrice", "회선당 월 회선료", "원 · 회선 1개 기준"],
+                  ["monthlyCost", "회선당 월 원가", "원 · 회선 1개 임차료"],
+                  ["investmentCost", "일회성 투자비", "원 · 견적 전체에 한 번"],
                 ] as const
               ).map(([key, label, unit]) => (
                 <label key={key}>
@@ -506,7 +690,7 @@ export function QuoteFormPage() {
                       setAmounts((current) => ({ ...current, [key]: value }))
                     }
                   />
-                  <span className="mt-1 block text-xs text-slate-500">
+                  <span className="sub-text mt-1 block">
                     {unit}
                     {key !== "investmentCost" &&
                       amounts[key] !== null &&
@@ -516,7 +700,7 @@ export function QuoteFormPage() {
                 </label>
               ))}
             </div>
-            <p className="mt-3 text-xs text-slate-500">
+            <p className="sub-text mt-3">
               빈칸은 아직 모르는 값이고, 0을 넣으면 0원입니다. 원가와 투자비는
               기술팀 회신 뒤에 넣어도 됩니다.
               {existingRequest?.status === "회신" &&
@@ -524,42 +708,40 @@ export function QuoteFormPage() {
                 ` 지금 투자비는 기술팀 회신(${existingRequest.repliedAt ?? ""}) 값입니다.`}
             </p>
           </section>
-          {existing && (
-            <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-              <h4 className="mb-4 font-bold">3. 영업 추적</h4>
-              <div className="grid grid-cols-3 gap-4">
-                <label>
-                  <span className="label">상태</span>
-                  <select
-                    className="input"
-                    value={form.status}
-                    onChange={(e) =>
-                      update("status", e.target.value as QuoteStatus)
-                    }
-                  >
-                    {QUOTE_STATUSES.map((v) => (
-                      <option key={v}>{v}</option>
-                    ))}
-                  </select>
-                </label>
-                {field("견적일", "quoteDate", "date")}
-                {field("마지막 고객 접촉일", "lastContactDate", "date")}
-                {field("다음 추적 예정일", "nextFollowUpDate", "date")}
-              </div>
-              <label className="mt-4 block">
-                <span className="label">메모</span>
-                <textarea
-                  className="input h-auto py-2"
-                  rows={3}
-                  value={form.memo}
-                  onChange={(e) => update("memo", e.target.value)}
-                />
-              </label>
-            </section>
-          )}
-          <button onClick={() => save()} className="btn-primary">
-            {existing ? "수정 저장" : "견적 저장"}
-          </button>
+
+          <section className="surface-card p-5">
+            <label>
+              <span className="label">
+                메모 (사내용 · 견적서에 나가지 않음)
+              </span>
+              <textarea
+                aria-label="메모"
+                className="input h-auto py-2"
+                rows={2}
+                value={form.memo}
+                onChange={(event) => update("memo", event.target.value)}
+              />
+            </label>
+          </section>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button onClick={save} disabled={saving} className="btn-primary">
+              {saving ? "저장 중..." : existing ? "수정 저장" : "견적 저장"}
+            </button>
+            {Object.values(errors).some(Boolean) && (
+              <p
+                role="alert"
+                className="text-[13px] font-semibold text-red-700"
+              >
+                빨간 글씨가 표시된 칸을 확인해 주세요.
+              </p>
+            )}
+            {!existing && (
+              <p className="sub-text">
+                저장하면 기술팀 투자비 요청 글이 함께 만들어집니다.
+              </p>
+            )}
+          </div>
         </div>
         <ProfitSummary
           amounts={amounts}

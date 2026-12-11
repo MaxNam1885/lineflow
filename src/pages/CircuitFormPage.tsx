@@ -69,16 +69,13 @@ export function CircuitFormPage() {
     <div>
       <div className="mb-6 flex items-end justify-between">
         <div>
-          <p className="section-label">circuit form</p>
-          <h3 className="mt-1 text-2xl font-bold">
-            {existing ? "회선 수정" : "회선 등록"}
-          </h3>
+          <h3 className="page-title">{existing ? "회선 수정" : "회선 등록"}</h3>
         </div>
         <button className="btn-secondary" onClick={() => navigate(-1)}>
           취소
         </button>
       </div>
-      <div className="max-w-3xl rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="surface-card max-w-3xl p-5">
         <div className="grid grid-cols-2 gap-4">
           <label>
             <span className="label">고객사</span>
@@ -207,6 +204,7 @@ export function CircuitFormPage() {
                 update("status", e.target.value as Circuit["status"])
               }
             >
+              <option>개통대기</option>
               <option>사용중</option>
               <option>해지</option>
             </select>

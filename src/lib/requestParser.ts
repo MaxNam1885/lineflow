@@ -23,16 +23,23 @@ export interface ParsedRequest {
   missing: string[];
 }
 
+/** 화면의 "예시 글 넣기"에 쓰는 가상의 고객 요청 한 건 */
 export const REQUEST_EXAMPLE = [
-  "[가상넷솔루션] 서울 가상데이터센터 ~ 판교 샘플캠퍼스 전용회선 1G*2회선 견적 요청",
+  "[예시네트워크] 전용회선 견적 요청",
   "",
-  "안녕하세요. 위 구간 전용회선 견적 요청드립니다.",
+  "안녕하세요. 아래 구간 전용회선 견적 부탁드립니다.",
+  "- 상품: 전용회선 1 Gbps",
+  "- 수량: 2회선",
+  "- 상위국: 서울시 가상구 중심로 100 예시데이터센터",
+  "- 하위국: 경기도 샘플시 연결로 200 예시캠퍼스",
   "- 약정: 36개월",
   "- 개통 희망: 다음 달 초",
   "감사합니다.",
 ].join("\n");
 
 const SPEED = /(\d+(?:\.\d+)?)\s*([GMgm])(?:bps|b)?(?![A-Za-z가-힣])/;
+/** "1기가", "100 메가"처럼 한글로 적은 속도 */
+const SPEED_KO = /(\d+(?:\.\d+)?)\s*(기가|메가)/;
 const ROUTE_SEPARATOR = /\s*(?:~|→|↔|⇄|<->|->)\s*/;
 /** 구간의 끝 지점 뒤에 이어지는 말: 여기서 주소를 끊는다 */
 const ROUTE_END =
@@ -53,10 +60,15 @@ function labeled(text: string, label: RegExp): string | undefined {
 }
 
 function findSpecification(text: string): string | undefined {
+  const korean = text.match(SPEED_KO);
   const match = text.match(SPEED);
-  if (!match) return undefined;
-  const amount = Number(match[1]);
-  const unit = match[2].toUpperCase();
+  if (!match && !korean) return undefined;
+  const amount = Number((match ?? korean)![1]);
+  const unit = match
+    ? match[2].toUpperCase()
+    : korean![2] === "기가"
+      ? "G"
+      : "M";
   // 1000M 은 1G 로 맞춘다.
   if (unit === "M" && amount >= 1000 && amount % 1000 === 0)
     return `${amount / 1000}G`;
@@ -76,23 +88,43 @@ function findCircuitCount(text: string): number | undefined {
   return undefined;
 }
 
-function findContractMonths(text: string): number | undefined {
-  const months = text.match(/(\d+)\s*개월/);
-  if (months) return Number(months[1]);
-  const years =
-    text.match(/(?:약정|계약)[^\n\d]{0,10}(\d+)\s*년/) ??
-    text.match(/(\d+)\s*년\s*(?:약정|계약)/);
-  return years ? Number(years[1]) * 12 : undefined;
+/** 글에 나온 약정기간을 모두 찾는다(개월). 여러 개면 어느 것인지 사람이 골라야 한다. */
+export function findContractMonthsAll(text: string): number[] {
+  const found: number[] = [];
+  for (const match of text.matchAll(/(\d+)\s*개월/g))
+    found.push(Number(match[1]));
+  // "3년"은 약정·계약·기간 이야기일 때만 약정으로 본다.
+  for (const line of text.split("\n")) {
+    if (!/약정|계약|기간/.test(line)) continue;
+    for (const match of line.matchAll(/(\d+)\s*년/g))
+      found.push(Number(match[1]) * 12);
+  }
+  return [...new Set(found.filter((months) => months >= 1 && months <= 120))];
 }
 
-function findRoute(text: string): { parent?: string; child?: string } {
+function findContractMonths(text: string): number | undefined {
+  return findContractMonthsAll(text)[0];
+}
+
+export type RouteKind = "이름표" | "에서·까지" | "구간 표기";
+
+export function findRoute(text: string): {
+  parent?: string;
+  child?: string;
+  kind?: RouteKind;
+} {
   const parent = labeled(text, /상위국(?:\s*주소)?/);
-  const child = labeled(text, /하위국(?:\s*주소)?|설치\s*(?:장소|주소|위치)/);
-  if (parent || child) return { parent, child };
+  const child = labeled(text, /하위국(?:\s*주소)?/);
+  if (parent || child) return { parent, child, kind: "이름표" };
 
   for (const line of text.split("\n")) {
     const fromTo = line.match(/(.+?)에서\s+(.+?)까지/);
-    if (fromTo) return { parent: clean(fromTo[1]), child: clean(fromTo[2]) };
+    if (fromTo)
+      return {
+        parent: clean(fromTo[1]),
+        child: clean(fromTo[2]),
+        kind: "에서·까지",
+      };
     const parts = line.split(ROUTE_SEPARATOR);
     if (parts.length < 2) continue;
     // 앞쪽: 고객사 대괄호와 "구간:" 같은 이름표를 떼어 낸다.
@@ -101,9 +133,33 @@ function findRoute(text: string): { parent?: string; child?: string } {
     left = clean(left.replace(/^\s*(?:회선\s*)?구간\s*/, ""));
     const right = clean(parts[1].slice(0, parts[1].search(ROUTE_END)));
     if (left.length >= 2 && right.length >= 2)
-      return { parent: left, child: right };
+      return { parent: left, child: right, kind: "구간 표기" };
   }
   return {};
+}
+
+/** 상위국·하위국을 밝히지 않고 적은 주소("설치 주소: …", "주소: …") */
+export function findLooseAddresses(text: string): string[] {
+  const found: string[] = [];
+  for (const match of text.matchAll(
+    /(?:설치\s*(?:장소|주소|위치)|사업장\s*주소|주소)\s*[:：]\s*(.+)/g,
+  )) {
+    // "상위국 주소:", "하위국 주소:" 는 방향이 분명하므로 제외한다.
+    const before = text.slice(Math.max(0, match.index - 4), match.index);
+    if (/상위국\s*$|하위국\s*$/.test(before)) continue;
+    const value = clean(match[1]);
+    if (value && !found.includes(value)) found.push(value);
+  }
+  return found;
+}
+
+/** 대괄호나 이름표로 적은 고객사 이름 */
+export function findCustomerName(text: string): string | undefined {
+  const bracket = text.match(/^\s*\[([^\]\n]{1,40})\]/m);
+  return (
+    (bracket ? clean(bracket[1]) : undefined) ??
+    labeled(text, /고객사|고객명|업체명|회사명/)
+  );
 }
 
 function findCustomer(

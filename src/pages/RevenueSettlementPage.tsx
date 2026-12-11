@@ -13,6 +13,7 @@ import {
 import { downloadSampleRevenueFile, readRevenueFile } from "../lib/revenueFile";
 import { createSampleRevenueTable } from "../lib/revenueSample";
 import { setLoadedRevenue, useLoadedRevenue } from "../lib/revenueStore";
+import { ContractMatchSection } from "../components/ContractMatchSection";
 
 const PAGE_SIZE = 100;
 type View = "customer" | "owner" | "negative" | "lines";
@@ -77,8 +78,20 @@ function GroupTable({
 }
 
 export function RevenueSettlementPage() {
-  const { today } = useApp();
+  const { today, data } = useApp();
   const loaded = useLoadedRevenue();
+  // 가상 파일에는 내 운영 회선 몇 개의 번호를 함께 넣어, 계약과 비교되는 모습을 보여 준다.
+  const sampleContracts = data.circuits
+    .filter((circuit) => circuit.status === "사용중" && circuit.circuitNumber)
+    .slice(0, 6)
+    .map((circuit) => ({
+      circuitNumber: circuit.circuitNumber,
+      customer:
+        data.customers.find((c) => c.id === circuit.customerId)?.name ?? "",
+      specification: circuit.specification,
+      monthlyPrice: circuit.monthlyPrice,
+      monthlyCost: circuit.monthlyCost,
+    }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [view, setView] = useState<View>("customer");
@@ -176,11 +189,10 @@ export function RevenueSettlementPage() {
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="section-label">revenue file settlement</p>
-          <h3 className="mt-1 text-2xl font-semibold">매출 파일 자동정산</h3>
-          <p className="mt-1 text-sm text-slate-500">
+          <h2 className="page-title">매출 정산</h2>
+          <p className="sub-text mt-0.5">
             회선별 매출 파일을 올리면 전용회선·인터넷전용선만 골라 매출, 임차비,
-            마진을 합산합니다.
+            마진을 합산하고 계약과 견줍니다.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -203,7 +215,9 @@ export function RevenueSettlementPage() {
               accept(
                 `가상_매출파일_${sampleMonth}.xlsx`,
                 true,
-                parseRevenueTable(createSampleRevenueTable(sampleMonth)),
+                parseRevenueTable(
+                  createSampleRevenueTable(sampleMonth, sampleContracts),
+                ),
               )
             }
           >
@@ -211,7 +225,9 @@ export function RevenueSettlementPage() {
           </button>
           <button
             className="btn-secondary"
-            onClick={() => void downloadSampleRevenueFile(sampleMonth)}
+            onClick={() =>
+              void downloadSampleRevenueFile(sampleMonth, sampleContracts)
+            }
           >
             가상 파일 내려받기
           </button>
@@ -256,15 +272,16 @@ export function RevenueSettlementPage() {
         </section>
       ) : (
         <>
-          <p className="mt-5 text-sm text-slate-600">
-            <span className="font-semibold">{loaded.fileName}</span>
+          <p className="surface-card mt-5 px-4 py-3 text-[13px] text-sage-600">
+            <span className="sub-text mr-2">지금 보는 파일</span>
+            <span className="font-bold text-ink">{loaded.fileName}</span>
             {loaded.synthetic && (
               <span className="ml-2">
                 <Badge tone="blue">가상 데이터</Badge>
               </span>
             )}
             <span className="ml-2">
-              · 매출월 {months.join(", ") || "미기재"} · 전체{" "}
+              · 정산월 {months.join(", ") || "미기재"} · 전체{" "}
               {loaded.result.totalRows.toLocaleString()}행 중 대상{" "}
               {lines.length.toLocaleString()}행
             </span>
@@ -331,7 +348,9 @@ export function RevenueSettlementPage() {
             ))}
           </section>
 
-          <section className="mt-3 grid gap-3">
+          <ContractMatchSection lines={lines} />
+
+          <section className="mt-5 grid gap-3">
             <div className="surface-card overflow-x-auto">
               <GroupTable label="상품" groups={summary.byKind} />
             </div>

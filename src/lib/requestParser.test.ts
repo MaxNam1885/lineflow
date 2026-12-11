@@ -131,6 +131,12 @@ describe("견적 요청 글에서 조건 뽑기", () => {
   it("예시 글은 모든 항목이 채워진다", () => {
     const result = parseQuoteRequest(REQUEST_EXAMPLE, customers);
     expect(result.missing).toEqual([]);
-    expect(result.fields.customerId).toBe("c-1");
+    expect(result.fields).toMatchObject({
+      customerName: "예시네트워크",
+      productType: "전용회선",
+      specification: "1G",
+      circuitCount: 2,
+      contractMonths: 36,
+    });
   });
 });

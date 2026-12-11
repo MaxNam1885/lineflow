@@ -10,7 +10,7 @@ import { TechReplyStep, TechSendStep } from "../components/QuoteSteps";
 import { circuitSlots, planCircuitsForQuote } from "../lib/workflows";
 import { changeQuoteStatus } from "../lib/quoteManagement";
 import { quoteStage, STAGE_LABELS } from "../lib/quoteStage";
-import { amountsOf } from "../lib/quoteCosts";
+import { amountsOf, withAmounts } from "../lib/quoteCosts";
 import { paybackText, quoteProfitView } from "../lib/quoteProfit";
 import { loadProfitRates } from "../lib/profitRates";
 import { documentsOf, latestSent } from "../lib/quoteDocument";
@@ -35,6 +35,7 @@ export function QuoteDetailPage() {
   const [holdReason, setHoldReason] = useState("");
   const [holdUntil, setHoldUntil] = useState("");
   const [linkPick, setLinkPick] = useState<Record<number, string>>({});
+  const [wonVersion, setWonVersion] = useState<number | null>(null);
   const rates = useMemo(() => loadProfitRates(window.localStorage), []);
   if (!quote)
     return (
@@ -75,20 +76,33 @@ export function QuoteDetailPage() {
       ...changeQuoteStatus(quote, status, reason, user ?? "LineFlow", today),
       ...extra,
     });
-  /** 회선 한 개에 들어갈 계약 조건: 회선 1개의 월 단가 */
+  // 고객이 받아들인 견적서 버전. 고르지 않으면 가장 나중에 보낸 버전(없으면 마지막 버전).
+  const acceptedDocument =
+    documents.find((document) => document.version === wonVersion) ??
+    sentDocument ??
+    documents[documents.length - 1];
+  /** 회선 한 개에 들어갈 계약 조건: 회선 1개의 월 단가. 요금과 버전은 같은 견적서에서 가져온다. */
   const circuitTerms = {
-    monthlyPrice: amounts.monthlyPrice ?? 0,
+    monthlyPrice: acceptedDocument?.monthlyPrice ?? amounts.monthlyPrice ?? 0,
     monthlyCost: amounts.monthlyCost ?? undefined,
-    documentVersion:
-      sentDocument?.version ?? documents[documents.length - 1]?.version,
+    documentVersion: acceptedDocument?.version,
   };
   // 수주: 상태 변경과 회선 만들기를 한 번에 저장한다. 다시 눌러도 회선이 늘지 않는다.
   const win = () => {
+    // 견적의 금액·약정을 고객이 받아들인 견적서 버전에 맞춘다.
+    const accepted = acceptedDocument
+      ? withAmounts(
+          { ...quote, contractMonths: acceptedDocument.contractMonths },
+          { monthlyPrice: acceptedDocument.monthlyPrice },
+        )
+      : quote;
     const wonQuote: Quote = {
       ...changeQuoteStatus(
-        quote,
+        accepted,
         "수주",
-        "고객 수주 확정",
+        acceptedDocument
+          ? `고객 수주 확정 (견적서 v${acceptedDocument.version})`
+          : "고객 수주 확정",
         user ?? "LineFlow",
         today,
       ),
@@ -415,6 +429,34 @@ export function QuoteDetailPage() {
             )}
           </p>
         </div>
+        {documents.length > 0 && acceptedDocument && (
+          <label className="mt-4 block max-w-md">
+            <span className="label">고객이 받아들인 견적서</span>
+            <select
+              aria-label="고객이 받아들인 견적서"
+              className="input"
+              value={acceptedDocument.version}
+              onChange={(event) => setWonVersion(Number(event.target.value))}
+            >
+              {[...documents].reverse().map((document) => (
+                <option key={document.id} value={document.version}>
+                  v{document.version} · {document.contractMonths}개월 · 회선당
+                  월 {won(document.monthlyPrice)}
+                  {document.sentAt ? ` · ${document.sentAt} 발송` : " · 미발송"}
+                </option>
+              ))}
+            </select>
+            {amounts.monthlyPrice !== acceptedDocument.monthlyPrice && (
+              <span className="mt-1 block text-[13px] font-semibold text-orange-700">
+                지금 견적 금액(
+                {amounts.monthlyPrice === null
+                  ? "미정"
+                  : won(amounts.monthlyPrice)}
+                )과 다릅니다. 수주하면 고른 견적서의 금액으로 계약을 만듭니다.
+              </span>
+            )}
+          </label>
+        )}
         <p className="sub-text mt-4">
           고객 답변이 오면 눌러 주세요. 수주하면 회선·계약 {quote.circuitCount}
           건이 함께 만들어집니다.

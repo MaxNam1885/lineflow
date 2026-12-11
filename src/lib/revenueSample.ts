@@ -44,7 +44,21 @@ const SEGMENTS = ["일반기업", "금융", "공공", "게임"];
 const SPECS = ["100M", "500M", "1G", "10G"];
 const PRICES = [420000, 780000, 1250000, 3600000];
 
-export function createSampleRevenueTable(month: string): unknown[][] {
+/** 가상 파일에 함께 넣을 내 계약. 계약과 비교하는 흐름을 가상 데이터로 보여 주기 위한 것이다. */
+export interface SampleContract {
+  circuitNumber: string;
+  customer: string;
+  specification: string;
+  /** 회선 1개의 월 요금 */
+  monthlyPrice: number;
+  /** 회선 1개의 월 비용 */
+  monthlyCost?: number;
+}
+
+export function createSampleRevenueTable(
+  month: string,
+  contracts: SampleContract[] = [],
+): unknown[][] {
   const rows: unknown[][] = [[...REVENUE_FILE_HEADER]];
   const push = (values: Record<string, unknown>) =>
     rows.push(REVENUE_FILE_HEADER.map((name) => values[name] ?? null));
@@ -132,6 +146,42 @@ export function createSampleRevenueTable(month: string): unknown[][] {
     금액: 420000,
     임차구분: "임차망",
     임차비: 510000,
+  });
+  // 내 계약의 회선번호로 된 줄: 계약과 비교되는 여러 경우를 하나씩 넣는다.
+  contracts.slice(0, 6).forEach((contract, index) => {
+    const cost = contract.monthlyCost ?? 0;
+    const row = (amount: number, leaseCost: number, number: string) =>
+      push({
+        ...base(200 + index),
+        고객사: contract.customer,
+        납입자명: contract.customer,
+        이용자명: contract.customer,
+        회선번호: number,
+        매출구분: "전용회선",
+        회선구분: "일반",
+        회선규격: contract.specification,
+        회선매출: amount,
+        금액: amount,
+        임차구분: leaseCost > 0 ? "임차망" : "자가망",
+        임차비: leaseCost,
+      });
+    const { circuitNumber: number, monthlyPrice: price } = contract;
+    if (index === 1)
+      // 매출은 줄고 임차비는 늘어난 경우
+      row(price - 50000, cost + 30000, number);
+    else if (index === 2)
+      // 회선번호 앞뒤에 공백이 붙은 경우
+      row(price, cost, `  ${number} `);
+    else if (index === 3) {
+      // 한 회선을 두 줄로 나눠 청구한 경우
+      const first = Math.round(price * 0.6);
+      const firstCost = Math.round(cost * 0.6);
+      row(first, firstCost, number);
+      row(price - first, cost - firstCost, number);
+    } else if (index === 4)
+      // VAT 포함 금액으로 들어온 경우
+      row(Math.round(price * 1.1), cost, number);
+    else row(price, cost, number);
   });
   // 대상이 아닌 매출구분: 올리면 자동으로 걸러지는지 보여 준다.
   for (let index = 0; index < 30; index += 1)
