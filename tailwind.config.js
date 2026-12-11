@@ -48,9 +48,9 @@ export default {
         blue: steel,
       },
       fontFamily: {
-        sans: ['Pretendard', 'system-ui', 'sans-serif'],
+        sans: ['"Pretendard Variable"', 'Pretendard', 'system-ui', 'sans-serif'],
         // 제목과 숫자도 본문과 같은 고딕으로 통일한다 (명조는 업무 화면에 무거웠다)
-        serif: ['Pretendard', 'system-ui', 'sans-serif'],
+        serif: ['"Pretendard Variable"', 'Pretendard', 'system-ui', 'sans-serif'],
       },
     },
   },

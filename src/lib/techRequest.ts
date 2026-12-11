@@ -1,5 +1,11 @@
 /** 견적 요청을 기술팀에 넘겨 투자비를 받아 오는 흐름. */
-import type { Customer, Quote, TechReplyResult, TechRequest } from "../types";
+import type {
+  Customer,
+  InvestmentBreakdown,
+  Quote,
+  TechReplyResult,
+  TechRequest,
+} from "../types";
 import { addDays, getDaysRemaining } from "./date";
 
 const REPLY_DUE_DAYS = 3;
@@ -49,8 +55,11 @@ export function buildTechRequestMail(
 
 export interface TechReply {
   result: TechReplyResult;
+  /** 나눈 금액(breakdown)을 주면 그 합을 쓰고 이 값은 보지 않는다 */
   investmentCost: number;
   condition: string;
+  breakdown?: InvestmentBreakdown;
+  lineType?: TechRequest["lineType"];
 }
 
 /** 가능·조건부가능이면 투자비를 견적에 넣는다. 불가면 견적 투자비는 건드리지 않는다. */
@@ -61,21 +70,28 @@ export function applyTechReply(
   today: string,
 ): { quote: Quote; request: TechRequest } {
   const feasible = reply.result !== "불가";
+  const parts = feasible ? reply.breakdown : undefined;
+  const amounts = parts
+    ? [parts.transmission, parts.ip, parts.line]
+    : [reply.investmentCost];
   if (
     feasible &&
-    (!Number.isFinite(reply.investmentCost) || reply.investmentCost < 0)
+    amounts.some((amount) => !Number.isFinite(amount) || amount < 0)
   )
     throw new RangeError("투자비는 0 이상의 숫자여야 합니다.");
+  const total = amounts.reduce((sum, amount) => sum + amount, 0);
   return {
     quote: feasible
-      ? { ...quote, investmentCost: reply.investmentCost, updatedAt: today }
+      ? { ...quote, investmentCost: total, updatedAt: today }
       : quote,
     request: {
       ...request,
       status: "회신",
       repliedAt: today,
       result: reply.result,
-      investmentCost: feasible ? reply.investmentCost : undefined,
+      investmentCost: feasible ? total : undefined,
+      ...(parts ? { investmentBreakdown: parts } : {}),
+      ...(feasible && reply.lineType ? { lineType: reply.lineType } : {}),
       condition: reply.condition.trim(),
     },
   };

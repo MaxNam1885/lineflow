@@ -117,8 +117,18 @@ export interface TechRequest {
   status: "요청" | "회신";
   repliedAt?: string;
   result?: TechReplyResult;
+  /** 투자비 합계 */
   investmentCost?: number;
+  /** 회신 투자비를 전송·IP·선로로 나눈 금액 */
+  investmentBreakdown?: InvestmentBreakdown;
+  /** 선로구분. 철거비 계산에 쓴다. */
+  lineType?: "포설" | "가공" | "코어임차" | "회선임차";
   condition?: string;
+}
+export interface InvestmentBreakdown {
+  transmission: number;
+  ip: number;
+  line: number;
 }
 export interface AppData {
   customers: Customer[];

@@ -1,245 +1,342 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useApp } from "../context/AppContext";
-import { calculateProfit } from "../lib/calculations";
 import { won } from "../components/MoneyInput";
-import { Badge } from "../components/Badge";
 import { ConfirmDialog } from "../components/ConfirmDialog";
-import { ProfitSummary } from "../components/ProfitSummary";
-import { TechRequestPanel } from "../components/TechRequestPanel";
+import { QuoteProfitPanel } from "../components/QuoteProfitPanel";
+import { TechReplyStep, TechSendStep } from "../components/QuoteSteps";
 import { createCircuitsFromWonQuote } from "../lib/workflows";
 import { changeQuoteStatus, getQuoteValidity } from "../lib/quoteManagement";
-import { IN_PROGRESS_STATUSES } from "../types";
+import { quoteStage } from "../lib/quoteStage";
+import type { QuoteStatus } from "../types";
+
+/**
+ * 견적 한 건을 실제 업무 순서대로 보여 준다.
+ * 지금 할 단계만 펼치고, 단계마다 버튼 하나로 다음 단계로 넘어간다.
+ */
 export function QuoteDetailPage() {
   const { id } = useParams();
   const { data, dispatch, today } = useApp();
   const navigate = useNavigate();
   const quote = data.quotes.find((q) => q.id === id);
   const [confirm, setConfirm] = useState(false);
+  const [picked, setPicked] = useState<{ step: number; at: number } | null>(
+    null,
+  );
   if (!quote) return <p>견적을 찾을 수 없습니다.</p>;
   const customer = data.customers.find((c) => c.id === quote.customerId);
-  const profit = calculateProfit({ ...quote, targetMargin: data.targetMargin });
+  const request = (data.techRequests ?? []).find(
+    (item) => item.quoteId === quote.id,
+  );
+  const circuits = data.circuits.filter((c) => c.linkedQuoteId === quote.id);
   const validity = getQuoteValidity(quote.quoteDate, today);
-  const inProgress = IN_PROGRESS_STATUSES.includes(quote.status);
-  return (
-    <div>
-      <div className="mb-6 flex items-end justify-between">
-        <div>
-          <p className="section-label">{quote.quoteNumber}</p>
-          <h3 className="mt-1 text-2xl font-bold">
-            {customer?.name} 견적 상세
-          </h3>
-        </div>
-        <div className="flex gap-2">
-          {quote.status === "수주" &&
-            !data.circuits.some((c) => c.linkedQuoteId === quote.id) && (
-              <button
-                className="btn-primary"
-                onClick={() => {
-                  if (
-                    !window.confirm(
-                      `약정·개통 정보는 회선 화면에서 확인할 수 있습니다. 이 수주 견적을 기반으로 회선 ${quote.circuitCount}건을 등록할까요?`,
-                    )
-                  )
-                    return;
-                  createCircuitsFromWonQuote(
-                    quote,
-                    data.circuits.map((c) => c.circuitNumber),
-                    today,
-                  ).forEach((circuit) =>
-                    dispatch({ type: "upsertCircuit", circuit }),
-                  );
-                  navigate("/circuits");
-                }}
-              >
-                회선 생성
-              </button>
-            )}
-          <button
-            className="btn-secondary"
-            onClick={() => navigate(`/quotes/${id}/edit`)}
-          >
-            수정
-          </button>
-          <button className="btn-danger" onClick={() => setConfirm(true)}>
-            삭제
-          </button>
-        </div>
-      </div>
-      <div className="mt-3 flex gap-2">
-        <button
-          className="btn-secondary"
-          onClick={() => {
-            const memo = window.prompt("접촉 내용을 기록하세요.");
-            if (memo)
-              dispatch({
-                type: "upsertQuote",
-                quote: {
-                  ...quote,
-                  lastContactDate: today,
-                  contactHistory: [
-                    ...(quote.contactHistory ?? []),
-                    { id: crypto.randomUUID(), date: today, memo },
-                  ],
-                  updatedAt: today,
-                },
-              });
-          }}
-        >
-          접촉 기록 추가
-        </button>
-        <select
-          className="input w-32"
-          value={quote.status}
-          onChange={(e) =>
-            dispatch({
-              type: "upsertQuote",
-              quote: changeQuoteStatus(
-                quote,
-                e.target.value as typeof quote.status,
-                window.prompt("상태 변경 사유 또는 메모를 입력하세요.") ??
-                  "상태 변경",
-                "로컬 사용자",
-                today,
-              ),
-            })
-          }
-        >
-          {[
-            "견적요청",
-            "기술검토",
-            "견적제출",
-            "협상중",
-            "수주",
-            "실주",
-            "보류",
-          ].map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-      </div>
-      <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
-        <div className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-          <h4 className="font-bold">입력 정보</h4>
-          <dl className="mt-4 grid grid-cols-2 gap-x-8 gap-y-4 text-sm">
+
+  const replied = request?.status === "회신";
+  const infeasible = replied && request?.result === "불가";
+  const submitted = ["견적제출", "협상중", "수주"].includes(quote.status);
+  const closed = quote.status === "실주" || quote.status === "보류";
+  const won_ = quote.status === "수주";
+
+  const setStatus = (status: QuoteStatus, reason: string, price?: number) => {
+    const next = changeQuoteStatus(
+      price === undefined ? quote : { ...quote, monthlyPrice: price },
+      status,
+      reason,
+      "LineFlow",
+      today,
+    );
+    dispatch({ type: "upsertQuote", quote: { ...next, updatedAt: today } });
+    return next;
+  };
+  // 이미 만든 회선이 있으면 다시 만들지 않는다.
+  const makeCircuits = (wonQuote: typeof quote) => {
+    if (circuits.length) return;
+    createCircuitsFromWonQuote(
+      wonQuote,
+      data.circuits.map((c) => c.circuitNumber),
+      today,
+    ).forEach((circuit) => dispatch({ type: "upsertCircuit", circuit }));
+  };
+  // 수주하면 회선·계약을 바로 만든다.
+  const win = () => makeCircuits(setStatus("수주", "고객 수주 확정"));
+
+  const steps = [
+    {
+      label: "고객 요청",
+      done: true,
+      summary: `${quote.productType} ${quote.specification} · ${quote.circuitCount}회선 · ${quote.contractMonths}개월`,
+    },
+    {
+      label: "기술팀에 투자비 요청 보내기",
+      done: request?.delivery === "메일 창" || replied || submitted,
+      summary: request
+        ? request.delivery === "메일 창" || replied
+          ? `${request.requestedAt} 요청 · 보냄`
+          : "아직 보내지 않음"
+        : "요청 없음",
+    },
+    {
+      label: "투자비 회신 받기",
+      done: replied || submitted,
+      summary: replied
+        ? `${request?.result}${request?.investmentCost === undefined ? "" : ` · 투자비 ${won(request.investmentCost)}`}`
+        : request
+          ? request.dueDate < today
+            ? "회신 지연"
+            : `회신 희망일 ${request.dueDate}`
+          : "",
+    },
+    {
+      label: "수익률 보고 금액 정하기",
+      done: submitted,
+      summary:
+        quote.monthlyPrice > 0
+          ? `회선당 월 ${won(quote.monthlyPrice)}`
+          : "금액 미정",
+    },
+    {
+      label: "고객 답변",
+      done: won_,
+      summary: submitted || closed ? quote.status : "",
+    },
+  ];
+  // 목록 화면과 같은 판단을 쓴다.
+  const current = quoteStage(quote, request, today).current;
+  // 직접 펼친 단계는 다음 단계로 넘어가면 잊는다.
+  // 수주까지 끝난 견적은 마지막 단계(만든 회선)를 펼쳐 둔다.
+  const shown =
+    picked && picked.at === current
+      ? picked.step
+      : won_
+        ? steps.length - 1
+        : current;
+
+  const body = (index: number) => {
+    if (index === 0)
+      return (
+        <>
+          <dl className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm sm:grid-cols-3">
             {[
-              ["상품 유형", quote.productType],
-              ["회선 규격", quote.specification],
-              ["상위국", quote.parentAddress],
-              ["하위국", quote.childAddress],
+              ["상품", `${quote.productType} ${quote.specification}`],
               ["회선 수", `${quote.circuitCount}회선`],
               ["약정기간", `${quote.contractMonths}개월`],
-              ["월 회선료", won(quote.monthlyPrice)],
-              ["월 원가", won(quote.monthlyCost)],
-              ["기술팀 투자비", won(quote.investmentCost)],
+              ["상위국", quote.parentAddress || "-"],
+              ["하위국", quote.childAddress || "-"],
               [
-                "견적 상태",
-                <Badge
-                  tone={
-                    quote.status === "수주"
-                      ? "green"
-                      : quote.status === "실주" || quote.status === "보류"
-                        ? "gray"
-                        : "blue"
-                  }
-                >
-                  {quote.status}
-                </Badge>,
+                "견적 유효기한",
+                validity
+                  ? `${validity.validUntil}${validity.expired ? " (지남)" : ""}`
+                  : "-",
               ],
-              ["다음 추적 예정일", quote.nextFollowUpDate || "추적일 없음"],
-              [
-                "견적 유효기한 (견적일 + 4주)",
-                validity ? (
-                  <>
-                    {validity.validUntil}{" "}
-                    {inProgress &&
-                      (validity.expired ? (
-                        <Badge tone="red">
-                          유효기간 지남 {-validity.daysLeft}일
-                        </Badge>
-                      ) : (
-                        <Badge
-                          tone={validity.daysLeft <= 7 ? "orange" : "gray"}
-                        >
-                          {validity.daysLeft}일 남음
-                        </Badge>
-                      ))}
-                  </>
-                ) : (
-                  "견적일 없음"
-                ),
-              ],
+              ["회선당 월 임차료", won(quote.monthlyCost)],
               ["메모", quote.memo || "-"],
             ].map(([label, value]) => (
-              <div key={String(label)}>
+              <div key={label}>
                 <dt className="text-slate-400">{label}</dt>
                 <dd className="mt-1 font-medium">{value}</dd>
               </div>
             ))}
           </dl>
-          <div className="mt-8 rounded-md bg-slate-50 p-4 text-sm">
-            <p className="font-semibold">손익 핵심 결과</p>
-            <p className="mt-2">
-              예상 이익 {won(profit.expectedProfit)} · 이익률{" "}
-              {profit.profitMargin ?? "-"}%
-            </p>
-            <p className="mt-1 text-slate-600">
-              목표 {data.targetMargin}% 대비{" "}
-              {profit.profitMargin === null
-                ? "산정 불가"
-                : `${Math.round((profit.profitMargin - data.targetMargin) * 10) / 10}%p`}{" "}
-              · 목표 달성 최소 월 회선료 {won(profit.targetMonthlyPrice)}
-            </p>
-          </div>
-          <div className="mt-6 border-t pt-5">
-            <h4 className="font-bold">상태 변경 이력</h4>
-            <div className="mt-3 space-y-3 text-sm">
-              {(quote.statusHistory ?? []).length ? (
-                (quote.statusHistory ?? []).map((item, index) => (
-                  <div
-                    className="border-l-2 border-cyan-500 pl-3"
-                    key={`${item.changedAt}-${index}`}
-                  >
-                    <p className="font-medium">
-                      {item.from} → {item.to}
-                    </p>
-                    <p className="text-slate-500">
-                      {item.changedAt} · {item.actor} ·{" "}
-                      {item.reason || "메모 없음"}
-                    </p>
-                  </div>
-                ))
-              ) : (
-                <p className="text-slate-400">
-                  아직 기록된 상태 변경 이력이 없습니다.
-                </p>
-              )}
-            </div>
-          </div>
-          {data.circuits.filter((c) => c.linkedQuoteId === quote.id).length >
-            0 && (
-            <div className="mt-5">
-              <p className="mb-2 text-sm font-semibold">연결 회선</p>
-              {data.circuits
-                .filter((c) => c.linkedQuoteId === quote.id)
-                .map((c) => (
-                  <button
-                    className="mr-2 text-sm font-semibold text-blue-600"
-                    key={c.id}
-                    onClick={() => navigate(`/circuits/${c.id}`)}
-                  >
-                    {c.circuitNumber}
-                  </button>
-                ))}
-            </div>
-          )}
-        </div>
-        <ProfitSummary
-          input={{ ...quote, targetMargin: data.targetMargin }}
-          targetMargin={data.targetMargin}
+          <button
+            className="btn-secondary mt-4"
+            onClick={() => navigate(`/quotes/${quote.id}/edit`)}
+          >
+            내용 수정
+          </button>
+        </>
+      );
+    if (index === 1)
+      return (
+        <TechSendStep
+          quote={quote}
+          customerName={customer?.name ?? ""}
+          request={request}
         />
+      );
+    if (index === 2)
+      return request ? (
+        <TechReplyStep quote={quote} request={request} />
+      ) : (
+        <p className="text-sm text-slate-500">
+          먼저 위 단계에서 기술팀 요청을 만들어 주세요.
+        </p>
+      );
+    if (index === 3)
+      return infeasible ? (
+        <>
+          <p className="text-sm text-red-700">
+            기술팀이 구성 불가로 회신했습니다. 이 견적을 정리해 주세요.
+          </p>
+          <div className="mt-3 flex gap-2">
+            <button
+              className="btn-secondary"
+              onClick={() => setStatus("보류", "구성 불가 회신")}
+            >
+              보류로 정리
+            </button>
+            <button
+              className="btn-secondary"
+              onClick={() => setStatus("실주", "구성 불가 회신")}
+            >
+              실주로 정리
+            </button>
+          </div>
+        </>
+      ) : (
+        <QuoteProfitPanel
+          quote={quote}
+          request={request}
+          actionLabel={
+            submitted || closed ? "바꾼 금액 저장" : "이 금액으로 견적 제출"
+          }
+          alwaysShowAction={!submitted && !closed}
+          onAction={(price) =>
+            submitted || closed
+              ? dispatch({
+                  type: "upsertQuote",
+                  quote: { ...quote, monthlyPrice: price, updatedAt: today },
+                })
+              : setStatus("견적제출", "금액 확정 후 견적 제출", price)
+          }
+        />
+      );
+    return won_ ? (
+      <div className="text-sm">
+        {circuits.length ? (
+          <p className="font-semibold text-emerald-700">
+            수주했습니다. 회선·계약 {circuits.length}건이 등록되어 있습니다.
+          </p>
+        ) : (
+          <>
+            <p className="text-slate-600">
+              수주한 견적인데 아직 회선·계약이 없습니다.
+            </p>
+            <button
+              className="btn-primary mt-3"
+              onClick={() => makeCircuits(quote)}
+            >
+              회선·계약 {quote.circuitCount}건 만들기
+            </button>
+          </>
+        )}
+        <div className="mt-2 flex flex-wrap gap-3">
+          {circuits.map((c) => (
+            <button
+              key={c.id}
+              className="font-semibold text-steel-600 hover:underline"
+              onClick={() => navigate(`/circuits/${c.id}`)}
+            >
+              {c.circuitNumber}
+            </button>
+          ))}
+        </div>
       </div>
-      <TechRequestPanel quote={quote} customerName={customer?.name ?? ""} />
+    ) : (
+      <>
+        <p className="text-sm text-slate-500">
+          고객 답변이 오면 눌러 주세요. 수주하면 회선·계약 {quote.circuitCount}
+          건이 바로 만들어집니다.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button className="btn-primary" onClick={win}>
+            수주
+          </button>
+          <button
+            className="btn-secondary"
+            onClick={() => setStatus("실주", "고객 답변: 실주")}
+          >
+            실주
+          </button>
+          <button
+            className="btn-secondary"
+            onClick={() => setStatus("보류", "고객 답변: 보류")}
+          >
+            보류
+          </button>
+        </div>
+      </>
+    );
+  };
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      <div className="mb-4 flex items-end justify-between gap-3">
+        <div>
+          <p className="section-label">{quote.quoteNumber}</p>
+          <h3 className="mt-1 text-2xl font-bold">{customer?.name}</h3>
+        </div>
+        <button
+          className="text-sm text-slate-400 hover:text-red-700 hover:underline"
+          onClick={() => setConfirm(true)}
+        >
+          견적 삭제
+        </button>
+      </div>
+      {closed && (
+        <div className="notice mb-3 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            <b>{quote.status}</b>(으)로 정리한 견적입니다.
+          </span>
+          <button
+            className="font-semibold text-steel-600 hover:underline"
+            onClick={() =>
+              setStatus(
+                replied && !infeasible ? "견적제출" : "기술검토",
+                "다시 진행",
+              )
+            }
+          >
+            다시 진행하기
+          </button>
+        </div>
+      )}
+      <ol className="space-y-2">
+        {steps.map((step, index) => {
+          const open = shown === index;
+          const isCurrent = current === index;
+          return (
+            <li
+              key={step.label}
+              className={`surface-card ${isCurrent ? "border-burgundy-300" : ""}`}
+            >
+              <button
+                aria-expanded={open}
+                className="flex w-full items-center gap-3 px-5 py-3.5 text-left"
+                onClick={() =>
+                  setPicked({ step: open ? -1 : index, at: current })
+                }
+              >
+                <span
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${step.done ? "bg-steel-600 text-white" : isCurrent ? "bg-signal text-white" : "bg-slate-200 text-slate-500"}`}
+                >
+                  {step.done ? "✓" : index + 1}
+                </span>
+                <span
+                  className={`font-bold ${isCurrent ? "text-signal" : step.done ? "" : "text-slate-400"}`}
+                >
+                  {step.label}
+                </span>
+                {isCurrent && (
+                  <span className="rounded bg-burgundy-50 px-1.5 py-0.5 text-[11px] font-bold text-signal">
+                    지금 할 일
+                  </span>
+                )}
+                <span className="ml-auto hidden truncate text-sm text-slate-500 sm:inline">
+                  {!open && step.summary}
+                </span>
+                <span className="ml-auto text-slate-400 sm:ml-0">
+                  {open ? "⌃" : "⌄"}
+                </span>
+              </button>
+              {open && (
+                <div className="border-t border-line px-5 py-4">
+                  {body(index)}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
       <ConfirmDialog
         open={confirm}
         title="견적을 삭제할까요?"

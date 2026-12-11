@@ -2,10 +2,22 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useApp } from "../context/AppContext";
 import { IN_PROGRESS_STATUSES } from "../types";
-import { calculateProfit } from "../lib/calculations";
 import { Badge } from "../components/Badge";
 import { won } from "../components/MoneyInput";
-import { listTechRequests } from "../lib/techRequest";
+import { quoteStage, type QuoteStage } from "../lib/quoteStage";
+import { calculateProfitModel } from "../lib/profitModel";
+import { loadProfitRates } from "../lib/profitRates";
+import { quoteProfitInput, quoteTermYears } from "../lib/quoteProfit";
+
+/** 내가 할 일이 먼저, 그다음 늦어지는 것, 기다리는 것, 끝난 것 */
+const order = (stage: QuoteStage) =>
+  stage.current === -1 || stage.current === 5
+    ? 3
+    : stage.late
+      ? 1
+      : stage.waiting
+        ? 2
+        : 0;
 
 export function QuotesPage() {
   const { data, today } = useApp();
@@ -13,26 +25,24 @@ export function QuotesPage() {
   const [search, setSearch] = useState("");
   const [showAll, setShowAll] = useState(false);
 
-  // 견적마다 기술팀 요청이 어디까지 왔는지
-  const techByQuote = useMemo(() => {
-    const { rows } = listTechRequests(
-      data.techRequests ?? [],
-      data.quotes,
-      data.customers,
-      today,
-    );
-    return new Map(rows.map((row) => [row.quote.id, row]));
-  }, [data, today]);
+  const rates = useMemo(() => loadProfitRates(window.localStorage), []);
 
   const rows = useMemo(() => {
     const keyword = search.trim();
     return data.quotes
-      .map((quote) => ({
-        quote,
-        customer:
-          data.customers.find((item) => item.id === quote.customerId)?.name ??
-          "",
-      }))
+      .map((quote) => {
+        const request = (data.techRequests ?? []).find(
+          (item) => item.quoteId === quote.id,
+        );
+        return {
+          quote,
+          request,
+          stage: quoteStage(quote, request, today),
+          customer:
+            data.customers.find((item) => item.id === quote.customerId)?.name ??
+            "",
+        };
+      })
       .filter(
         ({ quote, customer }) =>
           (showAll || IN_PROGRESS_STATUSES.includes(quote.status)) &&
@@ -40,34 +50,30 @@ export function QuotesPage() {
             customer.includes(keyword) ||
             quote.quoteNumber.includes(keyword)),
       )
-      .sort((a, b) => b.quote.updatedAt.localeCompare(a.quote.updatedAt));
-  }, [data, search, showAll]);
+      .sort(
+        (a, b) =>
+          order(a.stage) - order(b.stage) ||
+          b.quote.updatedAt.localeCompare(a.quote.updatedAt),
+      );
+  }, [data, search, showAll, today]);
   const doneCount = data.quotes.filter(
     (quote) => !IN_PROGRESS_STATUSES.includes(quote.status),
   ).length;
 
-  /** 지금 무엇을 기다리는지 한 칸으로 보여 준다 */
-  const progress = (quoteId: string, status: string) => {
-    const tech = techByQuote.get(quoteId);
-    if (IN_PROGRESS_STATUSES.includes(status as never) && tech) {
-      if (tech.state === "회신 지연")
-        return <Badge tone="red">기술팀 회신 {tech.daysOverdue}일 지연</Badge>;
-      if (tech.state === "회신 대기")
-        return <Badge tone="orange">기술팀 회신 대기</Badge>;
+  /** 약정기간 합계 공헌이익1 비율. 견적 상세·수익률 계산기와 같은 계산이다. */
+  const contribution = (row: (typeof rows)[number]) => {
+    if (row.quote.monthlyPrice <= 0) return null;
+    try {
+      return calculateProfitModel(
+        {
+          ...quoteProfitInput(row.quote, row.request),
+          contractYears: quoteTermYears(row.quote),
+        },
+        rates,
+      ).contract.contribution1Rate;
+    } catch {
+      return null;
     }
-    return (
-      <Badge
-        tone={
-          status === "수주"
-            ? "green"
-            : status === "실주" || status === "보류"
-              ? "gray"
-              : "blue"
-        }
-      >
-        {status}
-      </Badge>
-    );
   };
 
   return (
@@ -102,17 +108,14 @@ export function QuotesPage() {
               <th>고객사</th>
               <th>회선</th>
               <th className="text-right">월 매출</th>
-              <th className="text-right">이익률</th>
-              <th>진행</th>
+              <th className="text-right">공헌이익1</th>
+              <th>지금 할 일</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ quote, customer }) => {
-              const profit = calculateProfit({
-                ...quote,
-                targetMargin: data.targetMargin,
-              });
-              const priced = quote.monthlyPrice > 0;
+            {rows.map((row) => {
+              const { quote, customer, stage } = row;
+              const rate = contribution(row);
               return (
                 <tr
                   key={quote.id}
@@ -130,22 +133,36 @@ export function QuotesPage() {
                     {quote.circuitCount}회선 · {quote.contractMonths}개월
                   </td>
                   <td className="text-right">
-                    {priced ? (
+                    {quote.monthlyPrice > 0 ? (
                       won(quote.monthlyPrice * quote.circuitCount)
                     ) : (
                       <span className="text-slate-400">미정</span>
                     )}
                   </td>
                   <td
-                    className={`text-right font-semibold ${profit.profitMargin !== null && profit.profitMargin < 0 ? "text-red-600" : ""}`}
+                    className={`text-right font-semibold ${rate !== null && rate < 0 ? "text-red-600" : ""}`}
                   >
-                    {priced && profit.profitMargin !== null ? (
-                      `${profit.profitMargin}%`
-                    ) : (
+                    {rate === null ? (
                       <span className="font-normal text-slate-400">-</span>
+                    ) : (
+                      `${(rate * 100).toFixed(1)}%`
                     )}
                   </td>
-                  <td>{progress(quote.id, quote.status)}</td>
+                  <td>
+                    <Badge
+                      tone={
+                        stage.late
+                          ? "red"
+                          : stage.current === 5
+                            ? "green"
+                            : stage.waiting || stage.current === -1
+                              ? "gray"
+                              : "blue"
+                      }
+                    >
+                      {stage.label}
+                    </Badge>
+                  </td>
                 </tr>
               );
             })}
