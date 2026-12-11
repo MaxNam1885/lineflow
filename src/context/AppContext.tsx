@@ -8,82 +8,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type {
-  AppData,
-  Circuit,
-  Customer,
-  Quote,
-  SettlementReview,
-  TechRequest,
-} from "../types";
+import type { AppData } from "../types";
+import { reducer, type Action } from "../lib/appReducer";
 import { getTodayLocal } from "../lib/date";
 import { STORAGE_KEY, loadData, saveData } from "../lib/storage";
 import { createRemoteStore, pickStartingData } from "../lib/remoteStore";
 import { signOutRequest } from "../lib/authClient";
 
-type Action =
-  | { type: "replace"; data: AppData }
-  | { type: "upsertQuote"; quote: Quote; customer?: Customer }
-  | { type: "upsertCircuit"; circuit: Circuit }
-  | { type: "upsertSettlementReview"; review: SettlementReview }
-  | { type: "upsertTechRequest"; request: TechRequest }
-  | { type: "deleteQuote"; id: string }
-  | { type: "targetMargin"; value: number };
-function reducer(state: AppData, action: Action): AppData {
-  if (action.type === "replace") return action.data;
-  if (action.type === "targetMargin")
-    return { ...state, targetMargin: action.value };
-  if (action.type === "upsertCircuit")
-    return {
-      ...state,
-      circuits: state.circuits.some((c) => c.id === action.circuit.id)
-        ? state.circuits.map((c) =>
-            c.id === action.circuit.id ? action.circuit : c,
-          )
-        : [action.circuit, ...state.circuits],
-    };
-  if (action.type === "upsertSettlementReview")
-    return {
-      ...state,
-      settlementReviews: [
-        ...(state.settlementReviews ?? []).filter(
-          (review) =>
-            !(
-              review.circuitId === action.review.circuitId &&
-              review.targetMonth === action.review.targetMonth
-            ),
-        ),
-        action.review,
-      ],
-    };
-  if (action.type === "deleteQuote")
-    return {
-      ...state,
-      quotes: state.quotes.filter((q) => q.id !== action.id),
-      techRequests: (state.techRequests ?? []).filter(
-        (request) => request.quoteId !== action.id,
-      ),
-    };
-  if (action.type === "upsertTechRequest")
-    return {
-      ...state,
-      techRequests: [
-        ...(state.techRequests ?? []).filter(
-          (request) => request.id !== action.request.id,
-        ),
-        action.request,
-      ],
-    };
-  const quotes = state.quotes.some((q) => q.id === action.quote.id)
-    ? state.quotes.map((q) => (q.id === action.quote.id ? action.quote : q))
-    : [action.quote, ...state.quotes];
-  const customers =
-    action.customer &&
-    !state.customers.some((c) => c.id === action.customer?.id)
-      ? [...state.customers, action.customer]
-      : state.customers;
-  return { ...state, quotes, customers };
-}
 export type SyncStatus = "확인 중" | "서버에 저장됨" | "이 브라우저에만 저장됨";
 type ContextValue = {
   data: AppData;

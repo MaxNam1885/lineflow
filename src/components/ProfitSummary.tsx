@@ -106,7 +106,7 @@ export function ProfitSummary({
             return (
               <tr
                 key={months}
-                className={`${row.profit !== null && row.profit < 0 ? "text-red-600" : ""} ${months === contractMonths ? "bg-burgundy-50/60 font-bold" : ""}`}
+                className={`${row.profit !== null && row.profit < 0 ? "text-red-600" : ""} ${months === contractMonths ? "bg-teal-50/60 font-bold" : ""}`}
               >
                 <td className="py-1.5">
                   {months}개월{months === contractMonths ? " · 선택" : ""}

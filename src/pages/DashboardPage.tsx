@@ -69,7 +69,7 @@ export function DashboardPage() {
           </span>
         </h4>
         <button
-          className="text-xs font-semibold text-steel-600 hover:underline"
+          className="text-xs font-semibold text-sage-600 hover:underline"
           onClick={() => navigate(allTo)}
         >
           {allLabel}
@@ -86,7 +86,7 @@ export function DashboardPage() {
     </section>
   );
   const rowClass =
-    "flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm hover:bg-steel-50/70";
+    "flex w-full items-center justify-between gap-3 py-2.5 text-left text-sm hover:bg-sage-50/70";
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">

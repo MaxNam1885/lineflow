@@ -380,7 +380,7 @@ export function ProfitCalculatorPage() {
                       {results.map(({ term, result }) => (
                         <td
                           key={term}
-                          className={`whitespace-nowrap text-right ${row.strong ? "font-bold" : ""} ${row.negative?.(result) ? "text-red-600" : ""} ${focus === term ? "bg-burgundy-50/60" : ""}`}
+                          className={`whitespace-nowrap text-right ${row.strong ? "font-bold" : ""} ${row.negative?.(result) ? "text-red-600" : ""} ${focus === term ? "bg-teal-50/60" : ""}`}
                         >
                           {row.value(result, term).split("|")[0]}
                           {row.value(result, term).includes("|") && (

@@ -5,6 +5,7 @@ import { AppShell } from "./components/AppShell";
 import { QuotesPage } from "./pages/QuotesPage";
 import { QuoteFormPage } from "./pages/QuoteFormPage";
 import { QuoteDetailPage } from "./pages/QuoteDetailPage";
+import { QuoteDocumentPage } from "./pages/QuoteDocumentPage";
 import { ProfitCalculatorPage } from "./pages/ProfitCalculatorPage";
 import { DataManagementPage } from "./pages/DataManagementPage";
 import { CircuitsPage } from "./pages/CircuitsPage";
@@ -23,6 +24,10 @@ export default function App() {
               <Route path="/quotes/new" element={<QuoteFormPage />} />
               <Route path="/quotes/:id" element={<QuoteDetailPage />} />
               <Route path="/quotes/:id/edit" element={<QuoteFormPage />} />
+              <Route
+                path="/quotes/:id/documents/:version"
+                element={<QuoteDocumentPage />}
+              />
               <Route path="/simulator" element={<ProfitCalculatorPage />} />
               <Route path="/circuits" element={<CircuitsPage />} />
               <Route path="/circuits/new" element={<CircuitFormPage />} />

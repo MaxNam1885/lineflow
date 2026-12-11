@@ -42,16 +42,16 @@ function LoginPage({ onDone }: { onDone: (username: string) => void }) {
 
   return (
     <div className="flex min-h-screen flex-col lg:flex-row">
-      <aside className="flex flex-col justify-between bg-gradient-to-b from-[#16305a] via-navy to-[#0a172d] px-8 py-10 text-steel-200 lg:w-[44%] lg:px-14 lg:py-16">
+      <aside className="flex flex-col justify-between bg-gradient-to-b from-[#16305a] via-navy to-[#0a172d] px-8 py-10 text-sage-200 lg:w-[44%] lg:px-14 lg:py-16">
         <div>
-          <p className="text-[11px] font-semibold tracking-[.22em] text-burgundy-300">
+          <p className="text-[11px] font-semibold tracking-[.22em] text-teal-300">
             B2B TELECOM
           </p>
           <h1 className="mt-2 text-4xl font-bold tracking-tight text-white">
             LineFlow
           </h1>
-          <div className="mt-3 h-0.5 w-12 rounded bg-burgundy-500" />
-          <p className="mt-4 max-w-sm text-sm leading-6 text-steel-200">
+          <div className="mt-3 h-0.5 w-12 rounded bg-teal-500" />
+          <p className="mt-4 max-w-sm text-sm leading-6 text-sage-200">
             통신회선 영업 담당자를 위한 견적·수익률·정산 도구
           </p>
         </div>
@@ -66,7 +66,7 @@ function LoginPage({ onDone }: { onDone: (username: string) => void }) {
               className="rounded-lg border border-white/10 bg-white/5 px-4 py-3"
             >
               <p className="font-semibold text-white">{title}</p>
-              <p className="mt-0.5 text-xs text-steel-300">{text}</p>
+              <p className="mt-0.5 text-xs text-sage-300">{text}</p>
             </li>
           ))}
         </ul>

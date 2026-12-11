@@ -38,6 +38,7 @@ export type ContractLabel =
   | "180일 이내"
   | "정상"
   | "무약정"
+  | "개통 대기"
   | "해지";
 export function getContractStatus(
   endDate: string,
@@ -47,6 +48,13 @@ export function getContractStatus(
   if (status === "해지")
     return {
       label: "해지" as ContractLabel,
+      daysRemaining: null,
+      included: false,
+    };
+  // 아직 개통하지 않은 회선은 약정이 시작되지 않았다. 무약정 위험으로 세지 않는다.
+  if (status === "개통대기")
+    return {
+      label: "개통 대기" as ContractLabel,
       daysRemaining: null,
       included: false,
     };

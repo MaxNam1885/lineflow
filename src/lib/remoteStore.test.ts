@@ -38,7 +38,12 @@ describe("서버 저장소 연결", () => {
       json({ data, updatedAt: "2026-12-10T09:00:00.000Z" }),
     );
     expect(await createRemoteStore(fetchFn).load()).toEqual({
-      data: { ...data, settlementReviews: [], techRequests: [] },
+      data: {
+        ...data,
+        settlementReviews: [],
+        techRequests: [],
+        quoteDocuments: [],
+      },
       owner: null,
     });
     expect(calls[0].url).toBe("/api/data");

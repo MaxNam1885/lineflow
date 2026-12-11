@@ -10,7 +10,8 @@ export const QUOTE_STATUSES = [
   "실주",
   "보류",
 ] as const;
-export const CIRCUIT_STATUSES = ["사용중", "해지"] as const;
+/** 개통대기: 수주했지만 아직 개통하지 않은 회선. 약정은 개통일부터 센다. */
+export const CIRCUIT_STATUSES = ["개통대기", "사용중", "해지"] as const;
 
 export type QuoteStatus = (typeof QUOTE_STATUSES)[number];
 export type CircuitStatus = (typeof CIRCUIT_STATUSES)[number];
@@ -30,6 +31,12 @@ export interface Customer {
   industry: string;
   memo: string;
   createdAt: string;
+  /** 고객 담당자 연락처 */
+  contactName?: string;
+  contactPhone?: string;
+  contactEmail?: string;
+  /** 설치 사업장(주소) 목록 */
+  sites?: string[];
 }
 export interface ContactRecord {
   id: string;
@@ -78,6 +85,52 @@ export interface Quote {
   linkedCircuitId?: string;
   createdAt: string;
   updatedAt: string;
+  /** 담당자(로그인 아이디) */
+  owner?: string;
+  /** 수익률을 보고 고객에게 낼 금액을 정한 날 */
+  priceDecidedAt?: string;
+  /** 고객에게 청구하는 일회성 설치비. null 은 해당 없음. 내부 투자비와 다른 값이다. */
+  installFee?: number | null;
+  /** 견적서에 적는 제공 조건 */
+  offerConditions?: string;
+  /** 보류 사유 */
+  holdReason?: string;
+  /** 고객이 보낸 요청 원문. 담당자가 저장을 고른 경우에만 남긴다. */
+  requestText?: string;
+  /** 수주일 */
+  wonAt?: string;
+}
+/**
+ * 고객에게 낸 견적서 한 부. 확정한 순간의 조건을 그대로 담아 두고 다시 고치지 않는다.
+ * 내부 원가·투자비·수익성 값은 담지 않는다.
+ */
+export interface QuoteDocument {
+  /** `${quoteId}-v${version}`. 같은 버전을 두 번 만들지 않기 위한 값. */
+  id: string;
+  quoteId: string;
+  version: number;
+  /** 발행일(확정한 날) */
+  issuedAt: string;
+  validUntil: string;
+  quoteNumber: string;
+  customerName: string;
+  productType: ProductType;
+  specification: string;
+  circuitCount: number;
+  contractMonths: number;
+  parentAddress: string;
+  childAddress: string;
+  conditions: string;
+  /** 회선당 월 요금(공급가액) */
+  monthlyPrice: number;
+  /** 일회성 설치비(공급가액). null 은 해당 없음. */
+  installFee: number | null;
+  /** 부가세율. 금액은 모두 VAT 별도 공급가액이다. */
+  vatRate: number;
+  /** 실제로 고객에게 보낸 날 */
+  sentAt?: string;
+  /** 보낸 뒤 다시 연락하기로 한 날 */
+  nextContactDate?: string;
 }
 export interface Circuit {
   id: string;
@@ -95,6 +148,15 @@ export interface Circuit {
   status: CircuitStatus;
   memo: string;
   linkedQuoteId?: string;
+  /** 수주 견적 안에서 몇 번째 회선인지(1부터). 같은 견적에서 회선을 두 번 만들지 않기 위한 값. */
+  quoteLineNo?: number;
+  /** 계약 조건의 근거가 된 견적서 버전 */
+  quoteDocumentVersion?: number;
+  /** 수주일 */
+  orderDate?: string;
+  /** 개통 예정일 */
+  plannedActivationDate?: string;
+  /** 실제 개통일 */
   activationDate?: string;
   manager?: string;
   renewalStatus?: RenewalStatus;
@@ -149,6 +211,7 @@ export interface AppData {
   targetMargin: number;
   settlementReviews?: SettlementReview[];
   techRequests?: TechRequest[];
+  quoteDocuments?: QuoteDocument[];
 }
 export const IN_PROGRESS_STATUSES: QuoteStatus[] = [
   "견적요청",

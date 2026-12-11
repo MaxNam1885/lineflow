@@ -83,7 +83,7 @@ export function TechSendStep({
           메일로 보내기
         </a>
         <button
-          className="text-sm font-semibold text-steel-600 hover:underline"
+          className="text-sm font-semibold text-sage-600 hover:underline"
           onClick={() => {
             void navigator.clipboard?.writeText(
               `${mail.subject}\n\n${mail.body}`,
@@ -215,14 +215,14 @@ export function TechReplyStep({
           금액 자동으로 채우기
         </button>
         <button
-          className="text-sm font-semibold text-steel-600 hover:underline"
+          className="text-sm font-semibold text-sage-600 hover:underline"
           onClick={() => setText(TECH_REPLY_EXAMPLE)}
         >
           예시 글 넣기
         </button>
         {!filled && !manual && (
           <button
-            className="text-sm font-semibold text-steel-600 hover:underline"
+            className="text-sm font-semibold text-sage-600 hover:underline"
             onClick={() => setManual(true)}
           >
             직접 입력하기

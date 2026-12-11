@@ -12,7 +12,8 @@ export function isAppDataShape(value: unknown): value is AppData {
     Array.isArray(data.quotes) &&
     Array.isArray(data.circuits) &&
     optionalArray("settlementReviews") &&
-    optionalArray("techRequests")
+    optionalArray("techRequests") &&
+    optionalArray("quoteDocuments")
   );
 }
 
@@ -22,5 +23,6 @@ export function withDefaults(data: AppData): AppData {
     ...data,
     settlementReviews: data.settlementReviews ?? [],
     techRequests: data.techRequests ?? [],
+    quoteDocuments: data.quoteDocuments ?? [],
   };
 }

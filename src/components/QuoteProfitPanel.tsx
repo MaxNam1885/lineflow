@@ -222,7 +222,7 @@ export function QuoteProfitPanel({
                 {views.map(({ months, view }) => (
                   <td
                     key={months}
-                    className={`whitespace-nowrap text-right tabular-nums ${row.strong ? "font-bold" : ""} ${months === quoteTerm ? "bg-burgundy-50/60" : ""}`}
+                    className={`whitespace-nowrap text-right tabular-nums ${row.strong ? "font-bold" : ""} ${months === quoteTerm ? "bg-teal-50/60" : ""}`}
                   >
                     {row.render(view, months)}
                   </td>
@@ -239,7 +239,7 @@ export function QuoteProfitPanel({
           : "이 브라우저에 저장한 회사 기준값으로 계산했습니다. "}
         <Link
           to="/simulator"
-          className="font-semibold text-steel-600 hover:underline"
+          className="font-semibold text-sage-600 hover:underline"
         >
           수익률 계산기에서 기준값 바꾸기
         </Link>

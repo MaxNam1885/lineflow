@@ -91,7 +91,7 @@ export function QuoteFormPage() {
   const update = <K extends keyof Quote>(key: K, value: Quote[K]) =>
     setForm((v) => ({ ...v, [key]: value }));
   const mark = (key: string) =>
-    filledKeys.has(key) ? " border-burgundy-400 bg-burgundy-50" : "";
+    filledKeys.has(key) ? " border-teal-400 bg-teal-50" : "";
 
   const save = (target: Quote = form, customerName: string = newCustomer) => {
     const next: Record<string, string> = {};
@@ -306,7 +306,7 @@ export function QuoteFormPage() {
                   {aiBusy ? "읽는 중..." : "자동으로 채우기"}
                 </button>
                 <button
-                  className="text-sm font-semibold text-steel-600 hover:underline"
+                  className="text-sm font-semibold text-sage-600 hover:underline"
                   onClick={() => setRequestText(REQUEST_EXAMPLE)}
                 >
                   예시 글 넣기
