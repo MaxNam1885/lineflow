@@ -8,6 +8,7 @@ import { TechReplyStep, TechSendStep } from "../components/QuoteSteps";
 import { createCircuitsFromWonQuote } from "../lib/workflows";
 import { changeQuoteStatus, getQuoteValidity } from "../lib/quoteManagement";
 import { quoteStage } from "../lib/quoteStage";
+import { amountsOf } from "../lib/quoteCosts";
 import type { QuoteStatus } from "../types";
 
 /**
@@ -30,6 +31,7 @@ export function QuoteDetailPage() {
   );
   const circuits = data.circuits.filter((c) => c.linkedQuoteId === quote.id);
   const validity = getQuoteValidity(quote.quoteDate, today);
+  const amounts = amountsOf(quote, request);
 
   const replied = request?.status === "회신";
   const infeasible = replied && request?.result === "불가";
@@ -37,14 +39,8 @@ export function QuoteDetailPage() {
   const closed = quote.status === "실주" || quote.status === "보류";
   const won_ = quote.status === "수주";
 
-  const setStatus = (status: QuoteStatus, reason: string, price?: number) => {
-    const next = changeQuoteStatus(
-      price === undefined ? quote : { ...quote, monthlyPrice: price },
-      status,
-      reason,
-      "LineFlow",
-      today,
-    );
+  const setStatus = (status: QuoteStatus, reason: string, base = quote) => {
+    const next = changeQuoteStatus(base, status, reason, "LineFlow", today);
     dispatch({ type: "upsertQuote", quote: { ...next, updatedAt: today } });
     return next;
   };
@@ -90,8 +86,8 @@ export function QuoteDetailPage() {
       label: "수익률 보고 금액 정하기",
       done: submitted,
       summary:
-        quote.monthlyPrice > 0
-          ? `회선당 월 ${won(quote.monthlyPrice)}`
+        amounts.monthlyPrice !== null
+          ? `회선당 월 ${won(amounts.monthlyPrice)}`
           : "금액 미정",
     },
     {
@@ -128,7 +124,12 @@ export function QuoteDetailPage() {
                   ? `${validity.validUntil}${validity.expired ? " (지남)" : ""}`
                   : "-",
               ],
-              ["회선당 월 임차료", won(quote.monthlyCost)],
+              [
+                "회선당 월 원가",
+                amounts.monthlyCost === null
+                  ? "미입력"
+                  : won(amounts.monthlyCost),
+              ],
               ["메모", quote.memo || "-"],
             ].map(([label, value]) => (
               <div key={label}>
@@ -190,13 +191,13 @@ export function QuoteDetailPage() {
             submitted || closed ? "바꾼 금액 저장" : "이 금액으로 견적 제출"
           }
           alwaysShowAction={!submitted && !closed}
-          onAction={(price) =>
+          onAction={(priced) =>
             submitted || closed
               ? dispatch({
                   type: "upsertQuote",
-                  quote: { ...quote, monthlyPrice: price, updatedAt: today },
+                  quote: { ...priced, updatedAt: today },
                 })
-              : setStatus("견적제출", "금액 확정 후 견적 제출", price)
+              : setStatus("견적제출", "금액 확정 후 견적 제출", priced)
           }
         />
       );

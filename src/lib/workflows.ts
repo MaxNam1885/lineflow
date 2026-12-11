@@ -17,8 +17,14 @@ export function createRenewalQuote(
     circuitCount: 1,
     contractMonths: 36,
     monthlyPrice: circuit.monthlyPrice,
-    monthlyCost: 0,
+    monthlyCost: circuit.monthlyCost ?? 0,
     investmentCost: 0,
+    // 회선료와 월 원가는 지금 회선 값을 가져오고, 투자비는 아직 모른다.
+    entered: {
+      monthlyPrice: true,
+      monthlyCost: circuit.monthlyCost !== undefined,
+      investmentCost: false,
+    },
     status: "견적요청",
     quoteDate: today,
     lastContactDate: "",

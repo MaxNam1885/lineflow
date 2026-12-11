@@ -9,7 +9,8 @@ import {
   type Quote,
   type QuoteStatus,
 } from "../types";
-import { MoneyInput } from "../components/MoneyInput";
+import { OptionalMoneyInput, won } from "../components/MoneyInput";
+import { amountsOf, withAmounts, type Amounts } from "../lib/quoteCosts";
 import { ProfitSummary } from "../components/ProfitSummary";
 import { createTechRequest } from "../lib/techRequest";
 import { changeQuoteStatus } from "../lib/quoteManagement";
@@ -66,6 +67,19 @@ export function QuoteFormPage() {
     [existing, data, today, simulator],
   );
   const [form, setForm] = useState(initial);
+  const existingRequest = (data.techRequests ?? []).find(
+    (item) => item.quoteId === existing?.id,
+  );
+  // 세 금액은 빈칸(아직 모름)과 0원을 구분해 따로 들고 있는다.
+  const [amounts, setAmounts] = useState<Amounts>(() =>
+    existing
+      ? amountsOf(existing, existingRequest)
+      : {
+          monthlyPrice: simulator?.monthlyPrice ?? null,
+          monthlyCost: simulator?.monthlyCost ?? null,
+          investmentCost: simulator?.investmentCost ?? null,
+        },
+  );
   const [newCustomer, setNewCustomer] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [requestText, setRequestText] = useState("");
@@ -87,12 +101,8 @@ export function QuoteFormPage() {
     if (!target.childAddress) next.childAddress = "하위국 주소는 필수입니다.";
     if (target.circuitCount < 1)
       next.circuitCount = "회선 수는 1 이상이어야 합니다.";
-    if (
-      [target.monthlyPrice, target.monthlyCost, target.investmentCost].some(
-        (v) => v < 0,
-      )
-    )
-      next.money = "금액은 음수일 수 없습니다.";
+    if (!Number.isInteger(target.circuitCount))
+      next.circuitCount = "회선 수는 정수로 입력하세요.";
     setErrors(next);
     if (Object.keys(next).length) return false;
     let customerId = target.customerId;
@@ -107,7 +117,10 @@ export function QuoteFormPage() {
         createdAt: today,
       };
     }
-    let saved: Quote = { ...target, customerId, updatedAt: today };
+    let saved: Quote = withAmounts(
+      { ...target, customerId, updatedAt: today },
+      amounts,
+    );
     // 새 견적 요청이면 기술팀 투자비 요청을 함께 만들고 기술검토 단계로 넘긴다.
     const techRequest =
       !existing && saved.status === "견적요청"
@@ -473,31 +486,43 @@ export function QuoteFormPage() {
           <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
             <h4 className="mb-4 font-bold">2. 금액 (나중에 넣어도 됩니다)</h4>
             <div className="grid grid-cols-3 gap-4">
-              <label>
-                <span className="label">회선당 월 회선료</span>
-                <MoneyInput
-                  value={form.monthlyPrice}
-                  onChange={(v) => update("monthlyPrice", v)}
-                />
-              </label>
-              <label>
-                <span className="label">회선당 월 원가</span>
-                <MoneyInput
-                  value={form.monthlyCost}
-                  onChange={(v) => update("monthlyCost", v)}
-                />
-              </label>
-              <label>
-                <span className="label">기술팀 투자비</span>
-                <MoneyInput
-                  value={form.investmentCost}
-                  onChange={(v) => update("investmentCost", v)}
-                />
-              </label>
+              {(
+                [
+                  ["monthlyPrice", "회선당 월 회선료", "회선 1개 기준"],
+                  ["monthlyCost", "회선당 월 원가", "회선 1개 기준 임차료"],
+                  [
+                    "investmentCost",
+                    "일회성 투자비",
+                    "견적 전체에 한 번 (회선 수를 곱하지 않음)",
+                  ],
+                ] as const
+              ).map(([key, label, unit]) => (
+                <label key={key}>
+                  <span className="label">{label}</span>
+                  <OptionalMoneyInput
+                    aria-label={label}
+                    value={amounts[key]}
+                    onChange={(value) =>
+                      setAmounts((current) => ({ ...current, [key]: value }))
+                    }
+                  />
+                  <span className="mt-1 block text-xs text-slate-500">
+                    {unit}
+                    {key !== "investmentCost" &&
+                      amounts[key] !== null &&
+                      form.circuitCount > 1 &&
+                      ` · ${form.circuitCount}회선 월 합계 ${won((amounts[key] ?? 0) * form.circuitCount)}`}
+                  </span>
+                </label>
+              ))}
             </div>
-            {errors.money && (
-              <p className="mt-3 text-sm text-red-600">{errors.money}</p>
-            )}
+            <p className="mt-3 text-xs text-slate-500">
+              빈칸은 아직 모르는 값이고, 0을 넣으면 0원입니다. 원가와 투자비는
+              기술팀 회신 뒤에 넣어도 됩니다.
+              {existingRequest?.status === "회신" &&
+                existingRequest.result !== "불가" &&
+                ` 지금 투자비는 기술팀 회신(${existingRequest.repliedAt ?? ""}) 값입니다.`}
+            </p>
           </section>
           {existing && (
             <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
@@ -537,14 +562,9 @@ export function QuoteFormPage() {
           </button>
         </div>
         <ProfitSummary
-          input={{
-            monthlyPrice: form.monthlyPrice,
-            monthlyCost: form.monthlyCost,
-            circuitCount: form.circuitCount,
-            investmentCost: form.investmentCost,
-            contractMonths: form.contractMonths,
-            targetMargin: data.targetMargin,
-          }}
+          amounts={amounts}
+          circuitCount={form.circuitCount}
+          contractMonths={form.contractMonths}
           targetMargin={data.targetMargin}
         />
       </div>

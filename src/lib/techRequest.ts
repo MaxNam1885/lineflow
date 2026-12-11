@@ -82,7 +82,13 @@ export function applyTechReply(
   const total = amounts.reduce((sum, amount) => sum + amount, 0);
   return {
     quote: feasible
-      ? { ...quote, investmentCost: total, updatedAt: today }
+      ? {
+          ...quote,
+          investmentCost: total,
+          // 회신으로 받은 투자비는 0원이어도 입력된 값이다.
+          entered: { ...quote.entered, investmentCost: true },
+          updatedAt: today,
+        }
       : quote,
     request: {
       ...request,

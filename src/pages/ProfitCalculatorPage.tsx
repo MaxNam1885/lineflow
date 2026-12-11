@@ -12,6 +12,7 @@ import {
   type ProfitRates,
 } from "../lib/profitModel";
 import { loadProfitRates, saveProfitRates } from "../lib/profitRates";
+import { amountsOf } from "../lib/quoteCosts";
 
 /** 한 화면에서 나란히 비교하는 약정기간(년) */
 const TERMS = [1, 3, 5] as const;
@@ -28,10 +29,10 @@ type Conditions = Omit<
 const percent = (rate: number) => `${(rate * 100).toFixed(1)}%`;
 
 function paybackText(result: ProfitModelResult, term: Term) {
-  if (result.totalInvestment <= 0) return "투자비 없음";
-  if (result.paybackMonths === null) return "회수불가";
+  if (result.totalInvestment <= 0) return "투자비 없음 (0원)";
+  if (result.paybackMonths === null) return "회수 불가";
   const months = result.paybackMonths;
-  const over = months > term * 12 ? " · 약정 넘김" : "";
+  const over = months > term * 12 ? " · 약정 내 회수 불가" : "";
   return `${months}개월|${(months / 12).toFixed(1)}년${over}`;
 }
 
@@ -40,6 +41,7 @@ export function ProfitCalculatorPage() {
   const navigate = useNavigate();
   const [selected, setSelected] = useState("");
   const [focus, setFocus] = useState<Term>(3);
+  const [loadedNote, setLoadedNote] = useState("");
   const [input, setInput] = useState<Conditions>({
     monthlyFee: 1_500_000,
     circuitCount: 2,
@@ -64,14 +66,38 @@ export function ProfitCalculatorPage() {
     setSelected(id);
     const q = data.quotes.find((quote) => quote.id === id);
     if (!q) return;
+    const request = (data.techRequests ?? []).find(
+      (item) => item.quoteId === q.id,
+    );
+    // 견적에서 아직 비어 있는 금액은 0으로 가져온다. 무엇이 비었는지 아래에 알려 준다.
+    const amounts = amountsOf(q, request);
+    setLoadedNote(
+      (["monthlyPrice", "monthlyCost", "investmentCost"] as const)
+        .filter((key) => amounts[key] === null)
+        .map(
+          (key) =>
+            ({
+              monthlyPrice: "월 이용료",
+              monthlyCost: "월 원가",
+              investmentCost: "투자비",
+            })[key],
+        )
+        .join(", "),
+    );
+    const parts = request?.investmentBreakdown;
+    const investment = amounts.investmentCost ?? 0;
+    const useParts =
+      parts && parts.transmission + parts.ip + parts.line === investment;
     setInput((current) => ({
       ...current,
-      monthlyFee: q.monthlyPrice,
+      monthlyFee: amounts.monthlyPrice ?? 0,
       circuitCount: q.circuitCount,
-      // 견적의 투자비는 한 금액이라 선로 투자비로 넣는다. 장비분은 직접 나눠 적는다.
-      lineInvestment: q.investmentCost,
-      equipmentInvestment: 0,
-      monthlyLease: q.monthlyCost * q.circuitCount,
+      // 기술팀이 나눠 준 금액이 있으면 선로는 선로 투자비로, 전송·IP 는 장비 투자비로 넣는다.
+      lineInvestment: useParts ? parts.line : investment,
+      equipmentInvestment: useParts ? parts.transmission + parts.ip : 0,
+      lineType: request?.lineType ?? current.lineType,
+      // 견적의 월 원가는 회선 1개 기준이라 회선 수를 곱해 전체 월 합계로 넣는다.
+      monthlyLease: (amounts.monthlyCost ?? 0) * q.circuitCount,
     }));
     const years = Math.round(q.contractMonths / 12);
     if ((TERMS as readonly number[]).includes(years)) setFocus(years as Term);
@@ -210,6 +236,11 @@ export function ProfitCalculatorPage() {
                 </option>
               ))}
             </select>
+            {loadedNote && (
+              <p className="mt-2 text-xs font-semibold text-orange-700">
+                이 견적은 {loadedNote}이(가) 비어 있어 0으로 가져왔습니다.
+              </p>
+            )}
             <div className="mt-4 grid grid-cols-2 gap-4">
               {moneyField("회선당 월 이용료", "monthlyFee")}
               {numberField("회선 수", "circuitCount")}
@@ -218,8 +249,8 @@ export function ProfitCalculatorPage() {
           <section className="surface-card p-6">
             <h4 className="mb-4 font-bold">2. 투자비와 비용</h4>
             <div className="grid grid-cols-2 gap-4">
-              {moneyField("선로 투자비", "lineInvestment")}
-              {moneyField("장비 투자비", "equipmentInvestment")}
+              {moneyField("선로 투자비 (일회성)", "lineInvestment")}
+              {moneyField("장비 투자비 (일회성)", "equipmentInvestment")}
               <label>
                 <span className="label">선로구분</span>
                 <select
@@ -232,7 +263,7 @@ export function ProfitCalculatorPage() {
                   ))}
                 </select>
               </label>
-              {moneyField("회선임차료 (월)", "monthlyLease")}
+              {moneyField("회선임차료 (월, 전체 회선 합계)", "monthlyLease")}
               {numberField("신규 구축 거리 (km)", "newBuildKm", "0.1")}
               {numberField("전주 본수", "poleCount")}
               {moneyField("연동비 (연)", "annualInterconnect")}

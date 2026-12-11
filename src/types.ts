@@ -53,9 +53,21 @@ export interface Quote {
   specification: string;
   circuitCount: number;
   contractMonths: number;
+  /** 회선 1개의 월 회선료 */
   monthlyPrice: number;
+  /** 회선 1개의 월 원가(임차료) */
   monthlyCost: number;
+  /** 견적 전체에 한 번 드는 투자비 */
   investmentCost: number;
+  /**
+   * 세 금액을 실제로 입력했는지. false 는 빈칸(아직 모름), true 는 입력함(0원 포함).
+   * 이 항목이 없는 예전 견적은 quoteCosts.amountOf 의 규칙으로 판단한다.
+   */
+  entered?: {
+    monthlyPrice?: boolean;
+    monthlyCost?: boolean;
+    investmentCost?: boolean;
+  };
   status: QuoteStatus;
   quoteDate: string;
   lastContactDate: string;

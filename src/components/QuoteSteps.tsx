@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useApp } from "../context/AppContext";
-import { MoneyInput, won } from "./MoneyInput";
+import { OptionalMoneyInput, won } from "./MoneyInput";
 import {
   applyTechReply,
   buildTechRequestMail,
@@ -17,6 +17,7 @@ const PARTS = [
   ["ip", "IP 투자비"],
   ["line", "선로 투자비"],
 ] as const;
+type PartKey = (typeof PARTS)[number][0];
 
 /** 2단계: 기술팀에 투자비 요청 보내기. 보내거나 복사하면 다음 단계로 넘어간다. */
 export function TechSendStep({
@@ -108,14 +109,20 @@ export function TechReplyStep({
   const { dispatch, today } = useApp();
   const [text, setText] = useState("");
   const [result, setResult] = useState<TechReplyResult>("가능");
-  const [parts, setParts] = useState({ transmission: 0, ip: 0, line: 0 });
+  // 빈칸은 회신에 없던 항목이고 0은 0원이다.
+  const [parts, setParts] = useState<Record<PartKey, number | null>>({
+    transmission: null,
+    ip: null,
+    line: null,
+  });
   const [lineType, setLineType] =
     useState<NonNullable<TechRequest["lineType"]>>("포설");
   const [condition, setCondition] = useState("");
   const [filled, setFilled] = useState<string[] | null>(null);
   const [manual, setManual] = useState(false);
   const [error, setError] = useState("");
-  const cost = parts.transmission + parts.ip + parts.line;
+  const cost = (parts.transmission ?? 0) + (parts.ip ?? 0) + (parts.line ?? 0);
+  const anyEntered = Object.values(parts).some((value) => value !== null);
 
   if (request.status === "회신")
     return (
@@ -154,9 +161,9 @@ export function TechReplyStep({
     setError("");
   };
   const save = () => {
-    if (result !== "불가" && cost <= 0) {
+    if (result !== "불가" && !anyEntered) {
       setError(
-        "투자비를 한 칸 이상 입력해 주세요. 구성이 안 되면 불가를 골라 주세요.",
+        "투자비를 한 칸 이상 입력해 주세요. 투자비가 없으면 0을 넣고, 구성이 안 되면 불가를 골라 주세요.",
       );
       return;
     }
@@ -168,7 +175,17 @@ export function TechReplyStep({
       const applied = applyTechReply(
         quote,
         request,
-        { result, investmentCost: cost, condition, breakdown: parts, lineType },
+        {
+          result,
+          investmentCost: cost,
+          condition,
+          breakdown: {
+            transmission: parts.transmission ?? 0,
+            ip: parts.ip ?? 0,
+            line: parts.line ?? 0,
+          },
+          lineType,
+        },
         today,
       );
       dispatch({ type: "upsertQuote", quote: applied.quote });
@@ -228,12 +245,12 @@ export function TechReplyStep({
             {PARTS.map(([key, label]) => (
               <label key={key}>
                 <span className="label">{label}</span>
-                <MoneyInput
+                <OptionalMoneyInput
                   aria-label={label}
                   value={parts[key]}
                   onChange={(value) => setParts({ ...parts, [key]: value })}
                   disabled={result === "불가"}
-                  placeholder={result === "불가" ? "해당 없음" : "0"}
+                  placeholder={result === "불가" ? "해당 없음" : "미입력"}
                 />
               </label>
             ))}
