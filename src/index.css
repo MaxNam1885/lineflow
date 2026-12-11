@@ -1,10 +1,9 @@
 @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
-@import url('https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;600;700&display=swap');
 @tailwind base; @tailwind components; @tailwind utilities;
 @layer base {
   body { @apply bg-canvas font-sans text-ink antialiased; }
-  /* 제목은 명조 계열로 격을 올리고, 본문과 표는 읽기 쉬운 고딕을 유지한다 */
-  h1, h2, h3, h4 { @apply font-serif; letter-spacing: -0.015em; }
+  /* 글씨체는 고딕(Pretendard) 하나로 통일한다 */
+  h1, h2, h3, h4 { letter-spacing: -0.02em; }
   button { @apply transition-colors; }
   table { font-variant-numeric: tabular-nums; }
   ::selection { @apply bg-burgundy-100 text-burgundy-900; }

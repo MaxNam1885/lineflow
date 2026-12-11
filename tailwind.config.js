@@ -49,8 +49,8 @@ export default {
       },
       fontFamily: {
         sans: ['Pretendard', 'system-ui', 'sans-serif'],
-        // 제목과 큰 숫자: 격식 있는 명조 계열
-        serif: ['"Noto Serif KR"', '"Nanum Myeongjo"', 'ui-serif', 'Georgia', 'serif'],
+        // 제목과 숫자도 본문과 같은 고딕으로 통일한다 (명조는 업무 화면에 무거웠다)
+        serif: ['Pretendard', 'system-ui', 'sans-serif'],
       },
     },
   },

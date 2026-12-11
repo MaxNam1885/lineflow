@@ -214,12 +214,8 @@ export function QuoteFormPage() {
     if (alsoSave && parsed.missing.length === 0 && notes.length === 0)
       save(nextForm, nextNewCustomer);
   };
-  const applyRequest = (alsoSave: boolean) => {
-    setAiError("");
-    applyParsed(parseQuoteRequest(requestText, data.customers), alsoSave);
-  };
-  /** AI 로 읽는다. AI 가 채운 것은 사람이 확인한 뒤에 저장하므로 바로 저장하지 않는다. */
-  const applyWithAi = async () => {
+  /** 글을 읽어 양식을 채운다. AI 를 쓸 수 없으면 정해진 표현만 읽는 규칙으로 채운다. 저장은 사람이 한다. */
+  const autoFillSmart = async () => {
     if (aiBusy) return;
     setAiBusy(true);
     setAiError("");
@@ -228,13 +224,14 @@ export function QuoteFormPage() {
       requestText,
     );
     setAiBusy(false);
-    if (!result.ok) {
-      setAiError(result.error);
+    if (result.ok) {
+      applyParsed(fromExtractedFields(result.fields, data.customers), false, {
+        questions: result.questions,
+      });
       return;
     }
-    applyParsed(fromExtractedFields(result.fields, data.customers), false, {
-      questions: result.questions,
-    });
+    applyParsed(parseQuoteRequest(requestText, data.customers), false);
+    setAiError(`${result.error} 정해진 표현만 읽는 방식으로 채웠습니다.`);
   };
 
   const field = (label: string, key: keyof Quote, type = "text") => (
@@ -262,9 +259,8 @@ export function QuoteFormPage() {
     <div>
       <div className="mb-6 flex items-end justify-between">
         <div>
-          <p className="section-label">quotation form</p>
           <h3 className="mt-1 text-2xl font-bold">
-            {existing ? "견적 수정" : "신규 견적 등록"}
+            {existing ? "견적 수정" : "견적 요청 등록"}
           </h3>
         </div>
         <button className="btn-secondary" onClick={() => navigate(-1)}>
@@ -275,10 +271,7 @@ export function QuoteFormPage() {
         <div className="space-y-5">
           {!existing && (
             <section className="surface-card border-l-4 border-l-signal p-6">
-              <p className="section-label">auto fill</p>
-              <h4 className="mt-1 font-bold">
-                고객 요청 글 붙여 넣기 → 자동 입력
-              </h4>
+              <h4 className="mt-1 font-bold">고객 요청 글 붙여 넣기</h4>
               <p className="mt-1 text-sm text-slate-600">
                 메일이나 메신저로 받은 견적 요청을 그대로 붙여 넣으세요.
                 고객사·상품·규격·회선 수·구간·약정을 찾아 아래 양식에 채웁니다.
@@ -291,39 +284,24 @@ export function QuoteFormPage() {
                 value={requestText}
                 onChange={(e) => setRequestText(e.target.value)}
               />
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="mt-3 flex flex-wrap items-center gap-3">
                 <button
                   className="btn-primary"
                   disabled={!requestText.trim() || aiBusy}
-                  onClick={applyWithAi}
+                  onClick={autoFillSmart}
                 >
-                  {aiBusy ? "AI가 읽는 중..." : "AI로 읽기"}
+                  {aiBusy ? "읽는 중..." : "자동으로 채우기"}
                 </button>
                 <button
-                  className="btn-secondary"
-                  disabled={!requestText.trim()}
-                  onClick={() => applyRequest(true)}
-                >
-                  채우고 기술팀 요청까지 만들기
-                </button>
-                <button
-                  className="btn-secondary"
-                  disabled={!requestText.trim()}
-                  onClick={() => applyRequest(false)}
-                >
-                  양식만 채우기
-                </button>
-                <button
-                  className="btn-secondary"
+                  className="text-sm font-semibold text-steel-600 hover:underline"
                   onClick={() => setRequestText(REQUEST_EXAMPLE)}
                 >
                   예시 글 넣기
                 </button>
               </div>
               <p className="mt-2 text-xs text-slate-500">
-                "AI로 읽기"는 풀어 쓴 문장도 읽습니다. 붙여 넣은 글이 AI 서버로
-                전송되니 실제 고객 정보는 넣지 마세요. AI가 채운 값은 틀릴 수
-                있어 바로 저장하지 않습니다.
+                AI가 글을 읽습니다. 글이 AI 서버로 전송되니 실제 고객 정보는
+                넣지 마세요. 채운 값은 확인한 뒤 저장해 주세요.
               </p>
               {aiBusy && <div className="progress-indeterminate mt-3" />}
               {aiError && (
@@ -386,27 +364,18 @@ export function QuoteFormPage() {
                       </ul>
                     </div>
                   )}
-                  {autoFill.byAi && autoFill.parsed.found.length > 0 && (
+                  {autoFill.parsed.found.length > 0 && (
                     <p className="mt-2 text-slate-600">
-                      AI가 채웠습니다. 버건디 테두리 칸을 확인한 뒤 "견적
-                      저장"을 누르면 기술팀 요청이 만들어집니다.
+                      색이 칠해진 칸을 확인하고 아래 "견적 저장"을 누르면 기술팀
+                      요청이 만들어집니다.
                     </p>
                   )}
-                  {!autoFill.byAi &&
-                    (autoFill.parsed.missing.length > 0 ||
-                      autoFill.notes.length > 0) &&
-                    autoFill.parsed.found.length > 0 && (
-                      <p className="mt-2 text-slate-600">
-                        빠진 항목이 있어 저장하지 않았습니다. 아래에서 확인한 뒤
-                        "견적 저장"을 누르면 기술팀 요청이 만들어집니다.
-                      </p>
-                    )}
                 </div>
               )}
             </section>
           )}
           <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-            <h4 className="mb-4 font-bold">1. 고객사 및 회선 조건</h4>
+            <h4 className="mb-4 font-bold">1. 고객사와 회선</h4>
             <div className="grid grid-cols-2 gap-4">
               <label>
                 <span className="label">기존 고객사</span>
@@ -502,7 +471,7 @@ export function QuoteFormPage() {
             )}
           </section>
           <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-            <h4 className="mb-4 font-bold">2. 기술팀 투자비 및 손익 조건</h4>
+            <h4 className="mb-4 font-bold">2. 금액 (나중에 넣어도 됩니다)</h4>
             <div className="grid grid-cols-3 gap-4">
               <label>
                 <span className="label">회선당 월 회선료</span>
@@ -530,37 +499,39 @@ export function QuoteFormPage() {
               <p className="mt-3 text-sm text-red-600">{errors.money}</p>
             )}
           </section>
-          <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-            <h4 className="mb-4 font-bold">3. 영업 추적</h4>
-            <div className="grid grid-cols-3 gap-4">
-              <label>
-                <span className="label">상태</span>
-                <select
-                  className="input"
-                  value={form.status}
-                  onChange={(e) =>
-                    update("status", e.target.value as QuoteStatus)
-                  }
-                >
-                  {QUOTE_STATUSES.map((v) => (
-                    <option key={v}>{v}</option>
-                  ))}
-                </select>
+          {existing && (
+            <section className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+              <h4 className="mb-4 font-bold">3. 영업 추적</h4>
+              <div className="grid grid-cols-3 gap-4">
+                <label>
+                  <span className="label">상태</span>
+                  <select
+                    className="input"
+                    value={form.status}
+                    onChange={(e) =>
+                      update("status", e.target.value as QuoteStatus)
+                    }
+                  >
+                    {QUOTE_STATUSES.map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </label>
+                {field("견적일", "quoteDate", "date")}
+                {field("마지막 고객 접촉일", "lastContactDate", "date")}
+                {field("다음 추적 예정일", "nextFollowUpDate", "date")}
+              </div>
+              <label className="mt-4 block">
+                <span className="label">메모</span>
+                <textarea
+                  className="input h-auto py-2"
+                  rows={3}
+                  value={form.memo}
+                  onChange={(e) => update("memo", e.target.value)}
+                />
               </label>
-              {field("견적일", "quoteDate", "date")}
-              {field("마지막 고객 접촉일", "lastContactDate", "date")}
-              {field("다음 추적 예정일", "nextFollowUpDate", "date")}
-            </div>
-            <label className="mt-4 block">
-              <span className="label">메모</span>
-              <textarea
-                className="input h-auto py-2"
-                rows={3}
-                value={form.memo}
-                onChange={(e) => update("memo", e.target.value)}
-              />
-            </label>
-          </section>
+            </section>
+          )}
           <button onClick={() => save()} className="btn-primary">
             {existing ? "수정 저장" : "견적 저장"}
           </button>

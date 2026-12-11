@@ -9,8 +9,7 @@ export type AiExtractionResult =
     }
   | { ok: false; error: string };
 
-const GENERIC =
-  "AI 읽기를 쓸 수 없습니다. 로그인한 서버 주소에서만 됩니다. '양식만 채우기'를 써 주세요.";
+const GENERIC = "AI 읽기를 쓸 수 없습니다.";
 
 /** 요청 글을 서버의 AI 로 보내 조건을 받는다. 서버가 이미 값을 다듬어 준다. */
 export async function requestAiExtraction(
